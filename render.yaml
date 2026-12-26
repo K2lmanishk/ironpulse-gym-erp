@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: ironpulse-gym-erp-api
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install && npm run db:generate && npm run build
+    startCommand: npm run start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 12h
+      - key: CORS_ORIGIN
+        value: https://gymerp-7bb23.web.app
+      - key: UPLOAD_DIR
+        value: ./uploads
