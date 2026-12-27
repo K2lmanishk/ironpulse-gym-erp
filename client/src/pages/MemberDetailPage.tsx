@@ -15,6 +15,7 @@ import {
 import { QRCodeSVG } from 'qrcode.react';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { Badge, LoadingState, Modal, Tabs } from '../components/ui';
 import { formatDate, formatDateTime, formatINR, getBmiCategory } from '../utils/format';
@@ -22,12 +23,17 @@ import { formatDate, formatDateTime, formatINR, getBmiCategory } from '../utils/
 export function MemberDetailPage() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
+  const { hasPermission } = useAuth();
   const { toast } = useToast();
   const [member, setMember] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState(searchParams.get('tab') || 'overview');
   const [showMeasure, setShowMeasure] = useState(false);
   const [mForm, setMForm] = useState({ weightKg: '', heightCm: '175', bodyFatPct: '', chestCm: '', waistCm: '', bicepsCm: '' });
+  const [plans, setPlans] = useState<any[]>([]);
+  const [showPlanModal, setShowPlanModal] = useState(false);
+  const [planSaving, setPlanSaving] = useState(false);
+  const [pForm, setPForm] = useState({ planId: '', mode: 'CHANGE', amountPaid: '', paymentMethod: 'UPI', notes: '' });
 
   const load = async () => {
     setLoading(true);
@@ -41,7 +47,54 @@ export function MemberDetailPage() {
 
   useEffect(() => {
     load();
+    api<{ plans: any[] }>('/api/auth/register-options')
+      .then((res) => {
+        const list = res.plans || [];
+        setPlans(list);
+        if (list.length > 0) {
+          setPForm((f) => ({ ...f, planId: f.planId || list[0].id }));
+        }
+      })
+      .catch(() => {});
   }, [id]);
+
+  const openPlanModal = (defaultMode: 'CHANGE' | 'RENEW' | 'ASSIGN' = 'CHANGE') => {
+    const curPlanId = member?.memberships?.[0]?.planId || plans[0]?.id || '';
+    const sel = plans.find((p) => p.id === curPlanId);
+    setPForm({
+      planId: curPlanId,
+      mode: defaultMode,
+      amountPaid: sel ? String(sel.price) : '',
+      paymentMethod: 'UPI',
+      notes: '',
+    });
+    setShowPlanModal(true);
+  };
+
+  const savePlanUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pForm.planId) return;
+    setPlanSaving(true);
+    try {
+      const res = await api<any>(`/api/members/${id}/plan`, {
+        method: 'POST',
+        body: JSON.stringify({
+          planId: pForm.planId,
+          mode: pForm.mode,
+          amountPaid: pForm.amountPaid !== '' ? Number(pForm.amountPaid) : undefined,
+          paymentMethod: pForm.paymentMethod,
+          notes: pForm.notes || undefined,
+        }),
+      });
+      toast(res.message || 'Member plan updated!', 'success');
+      setShowPlanModal(false);
+      load();
+    } catch (err: any) {
+      toast(err.message, 'error');
+    } finally {
+      setPlanSaving(false);
+    }
+  };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -110,6 +163,11 @@ export function MemberDetailPage() {
           <ArrowLeft className="w-4 h-4" /> Back to Members
         </Link>
         <div className="flex gap-2">
+          {hasPermission('members.write') && (
+            <button onClick={() => openPlanModal(latestMs ? 'CHANGE' : 'ASSIGN')} className="btn-secondary !text-xs">
+              <CreditCard className="w-3.5 h-3.5 text-emerald-500" /> {latestMs ? 'Update / Renew Plan' : 'Assign Plan'}
+            </button>
+          )}
           <label className="btn-secondary cursor-pointer !text-xs">
             <Upload className="w-3.5 h-3.5" /> Photo
             <input type="file" accept="image/*" hidden onChange={handlePhotoUpload} />
@@ -199,6 +257,18 @@ export function MemberDetailPage() {
 
       {tab === 'memberships' && (
         <div className="space-y-4">
+          {hasPermission('members.write') && (
+            <div className="flex flex-wrap justify-end gap-2">
+              {latestMs && (
+                <button onClick={() => openPlanModal('RENEW')} className="btn-secondary !text-xs">
+                  <CreditCard className="w-3.5 h-3.5 text-emerald-500" /> Renew Current Plan
+                </button>
+              )}
+              <button onClick={() => openPlanModal(latestMs ? 'CHANGE' : 'ASSIGN')} className="btn-primary !text-xs">
+                <Plus className="w-3.5 h-3.5" /> {latestMs ? 'Change / Upgrade Plan' : 'Assign Plan'}
+              </button>
+            </div>
+          )}
           <div className="card overflow-hidden">
             <table className="w-full">
               <thead><tr><th className="th">Plan</th><th className="th">Period</th><th className="th">Total</th><th className="th">Paid</th><th className="th">Balance</th><th className="th">Status</th></tr></thead>
@@ -410,6 +480,61 @@ export function MemberDetailPage() {
             <div><label className="label">Biceps (cm)</label><input type="number" step="0.1" className="input" value={mForm.bicepsCm} onChange={(e) => setMForm({ ...mForm, bicepsCm: e.target.value })} /></div>
           </div>
           <button type="submit" className="btn-primary w-full">Save & Calculate BMI</button>
+        </form>
+      </Modal>
+
+      <Modal open={showPlanModal} onClose={() => setShowPlanModal(false)} title="Update / Renew Member Plan" size="sm">
+        <form onSubmit={savePlanUpdate} className="space-y-3">
+          <div>
+            <label className="label">Action</label>
+            <select className="input" value={pForm.mode} onChange={(e) => setPForm({ ...pForm, mode: e.target.value })}>
+              <option value="CHANGE">Change / Upgrade Plan (starts today)</option>
+              <option value="RENEW">Renew / Extend (from current expiry)</option>
+              <option value="ASSIGN">Assign New Plan</option>
+            </select>
+          </div>
+          <div>
+            <label className="label">Membership Plan *</label>
+            <select
+              required
+              className="input"
+              value={pForm.planId}
+              onChange={(e) => {
+                const sel = plans.find((p) => p.id === e.target.value);
+                setPForm({ ...pForm, planId: e.target.value, amountPaid: sel ? String(sel.price) : pForm.amountPaid });
+              }}
+            >
+              <option value="">Select plan...</option>
+              {plans.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} — {formatINR(p.price)} ({p.durationDays} days)
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label">Amount Paid (₹)</label>
+              <input type="number" min="0" className="input" value={pForm.amountPaid} onChange={(e) => setPForm({ ...pForm, amountPaid: e.target.value })} />
+            </div>
+            <div>
+              <label className="label">Payment Method</label>
+              <select className="input" value={pForm.paymentMethod} onChange={(e) => setPForm({ ...pForm, paymentMethod: e.target.value })}>
+                <option value="UPI">UPI</option>
+                <option value="CASH">Cash</option>
+                <option value="CARD">Card</option>
+                <option value="BANK_TRANSFER">Bank Transfer</option>
+                <option value="ONLINE">Online</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="label">Notes (Optional)</label>
+            <input className="input" placeholder="e.g. Upgraded at front desk" value={pForm.notes} onChange={(e) => setPForm({ ...pForm, notes: e.target.value })} />
+          </div>
+          <button type="submit" disabled={planSaving} className="btn-primary w-full">
+            {planSaving ? 'Updating...' : 'Save Plan Update'}
+          </button>
         </form>
       </Modal>
     </div>

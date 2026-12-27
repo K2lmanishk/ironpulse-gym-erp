@@ -5,7 +5,7 @@ import { prisma } from '../config/prisma';
 import { authenticate } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import { asyncHandler, AppError } from '../middleware/errorHandler';
-import { endOfDay, startOfDay } from '../utils/helpers';
+import { endOfDay, endOfMonth, startOfDay, startOfMonth } from '../utils/helpers';
 import { getOrCreateDeskQrToken } from './attendance.routes';
 
 const router = Router();
@@ -48,7 +48,7 @@ router.get(
     });
     if (!member) throw new AppError('Member record not found.', 404);
 
-    const [qrDataUrl, announcements, activeCheckIn] = await Promise.all([
+    const [qrDataUrl, announcements, activeCheckIn, totalVisits, thisMonthVisits, durationAgg] = await Promise.all([
       QRCode.toDataURL(member.qrToken, { margin: 1, width: 260 }),
       prisma.notification.findMany({ where: { type: 'ANNOUNCEMENT' }, orderBy: { createdAt: 'desc' }, take: 5 }),
       prisma.attendance.findFirst({
@@ -60,9 +60,30 @@ router.get(
         },
         orderBy: { checkInTime: 'desc' },
       }),
+      prisma.attendance.count({
+        where: { memberId: member.id, status: 'ALLOWED' },
+      }),
+      prisma.attendance.count({
+        where: {
+          memberId: member.id,
+          status: 'ALLOWED',
+          checkInTime: { gte: startOfMonth(now), lte: endOfMonth(now) },
+        },
+      }),
+      prisma.attendance.aggregate({
+        _sum: { durationMins: true },
+        where: { memberId: member.id, status: 'ALLOWED' },
+      }),
     ]);
 
-    res.json({ member, qrDataUrl, announcements, activeCheckIn });
+    const attendanceStats = {
+      totalVisits,
+      thisMonthVisits,
+      totalMinutes: durationAgg._sum.durationMins || 0,
+      lastVisitAt: member.attendance[0]?.checkInTime ?? null,
+    };
+
+    res.json({ member, qrDataUrl, announcements, activeCheckIn, attendanceStats });
   })
 );
 

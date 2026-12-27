@@ -385,6 +385,111 @@ router.delete(
 );
 
 router.post(
+  '/:id/plan',
+  authenticate,
+  requirePermission('members.write'),
+  validate(
+    z.object({
+      planId: z.string().min(1),
+      mode: z.enum(['ASSIGN', 'RENEW', 'CHANGE']).default('CHANGE'),
+      startDate: z.string().optional(),
+      amountPaid: z.coerce.number().min(0).optional(),
+      paymentMethod: z.enum(['CASH', 'UPI', 'CARD', 'BANK_TRANSFER', 'ONLINE']).default('UPI'),
+      notes: z.string().optional(),
+    })
+  ),
+  asyncHandler(async (req, res) => {
+    const member = await prisma.member.findUnique({
+      where: { id: req.params.id },
+      include: { memberships: { orderBy: { endDate: 'desc' }, take: 1, include: { plan: true } } },
+    });
+    if (!member || member.deletedAt) throw new AppError('Member not found.', 404);
+
+    const plan = await prisma.membershipPlan.findUnique({ where: { id: req.body.planId } });
+    if (!plan || !plan.isActive) throw new AppError('Selected membership plan is unavailable.', 404);
+
+    const now = new Date();
+    const prevMs = member.memberships[0];
+    let startDate = req.body.startDate ? new Date(req.body.startDate) : now;
+    if (req.body.mode === 'RENEW' && prevMs && prevMs.status === 'ACTIVE' && prevMs.endDate > now && !req.body.startDate) {
+      startDate = new Date(prevMs.endDate);
+    }
+    const endDate = addDays(startDate, plan.durationDays);
+    const totalAmount = Number(plan.price.toFixed(2));
+    const paid = req.body.amountPaid !== undefined ? Math.min(req.body.amountPaid, totalAmount) : totalAmount;
+    const balanceDue = Number((totalAmount - paid).toFixed(2));
+
+    const result = await prisma.$transaction(async (tx) => {
+      if (prevMs && prevMs.status === 'ACTIVE' && req.body.mode !== 'RENEW') {
+        await tx.membership.update({
+          where: { id: prevMs.id },
+          data: { status: 'UPGRADED' },
+        });
+      }
+
+      const ms = await tx.membership.create({
+        data: {
+          memberId: member.id,
+          planId: plan.id,
+          startDate,
+          endDate,
+          originalEndDate: endDate,
+          status: 'ACTIVE',
+          basePrice: totalAmount,
+          discountAmount: 0,
+          taxAmount: 0,
+          totalAmount,
+          amountPaid: paid,
+          balanceDue,
+          notes: req.body.notes || null,
+        },
+        include: { plan: true },
+      });
+
+      await tx.member.update({
+        where: { id: member.id },
+        data: { status: 'ACTIVE' },
+      });
+
+      await tx.membershipHistory.create({
+        data: {
+          memberId: member.id,
+          membershipId: ms.id,
+          action: req.body.mode === 'RENEW' ? 'RENEWED' : prevMs ? 'UPGRADED' : 'ACTIVATED',
+          details: `${req.body.mode === 'RENEW' ? 'Renewed' : prevMs ? 'Changed plan to' : 'Assigned'} ${plan.name} (${plan.durationDays} days, ₹${totalAmount}, Paid ₹${paid})`,
+          newEndDate: endDate,
+          performedBy: req.user?.fullName || 'Staff',
+        },
+      });
+
+      if (paid > 0) {
+        const pCount = await tx.payment.count();
+        await tx.payment.create({
+          data: {
+            receiptNumber: generateCode('RCP', pCount + 100),
+            memberId: member.id,
+            membershipId: ms.id,
+            amount: paid,
+            taxAmount: 0,
+            discountAmount: 0,
+            paymentMethod: req.body.paymentMethod,
+            paymentType: balanceDue > 0 ? 'INSTALLMENT' : 'MEMBERSHIP',
+            status: balanceDue > 0 ? 'PARTIAL' : 'COMPLETED',
+            collectedBy: req.user?.fullName || 'Staff',
+            notes: req.body.notes || `${req.body.mode} - ${plan.name}`,
+          },
+        });
+      }
+
+      return ms;
+    });
+
+    await logAudit(req, 'UPDATE', 'Membership', result.id, `${req.body.mode} plan for ${member.fullName} (${member.memberCode}) to ${plan.name}`);
+    res.status(201).json({ message: `Plan updated to ${plan.name} (valid till ${endDate.toISOString().slice(0, 10)}).`, membership: result });
+  })
+);
+
+router.post(
   '/:id/photo',
   authenticate,
   requirePermission('members.write'),

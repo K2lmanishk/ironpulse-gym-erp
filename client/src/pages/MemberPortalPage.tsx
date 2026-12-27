@@ -260,10 +260,14 @@ export function MemberPortalPage() {
     );
   }
 
-  const { member, announcements = [], activeCheckIn } = data;
+  const { member, announcements = [], activeCheckIn, attendanceStats } = data;
   const activeMs = member.memberships?.[0];
   const coach = member.trainerAssignments?.[0]?.trainer;
   const diet = member.dietPlans?.[0];
+  const totalVisits = attendanceStats?.totalVisits ?? (member.attendance || []).filter((a: any) => a.status === 'ALLOWED').length;
+  const thisMonthVisits = attendanceStats?.thisMonthVisits ?? 0;
+  const totalMinutes = attendanceStats?.totalMinutes ?? 0;
+  const totalHoursLabel = totalMinutes >= 60 ? `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m` : `${totalMinutes}m`;
 
   return (
     <div className="space-y-6">
@@ -331,6 +335,34 @@ export function MemberPortalPage() {
         <div className="p-3 bg-white rounded-2xl shadow-xl shrink-0 text-center">
           <QRCodeSVG value={member.qrToken} size={130} />
           <p className="text-[10px] font-mono font-bold text-zinc-800 mt-1.5">{member.memberCode}</p>
+        </div>
+      </div>
+
+      {/* Attendance Summary Stats */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="card p-4">
+          <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Total Attendance</p>
+          <p className="text-3xl font-black text-emerald-400 mt-1">{totalVisits}</p>
+          <p className="text-[11px] text-zinc-500 mt-0.5">All-time visits</p>
+        </div>
+        <div className="card p-4">
+          <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">This Month</p>
+          <p className="text-3xl font-black text-sky-400 mt-1">{thisMonthVisits}</p>
+          <p className="text-[11px] text-zinc-500 mt-0.5">Visits this month</p>
+        </div>
+        <div className="card p-4">
+          <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Workout Time</p>
+          <p className="text-3xl font-black text-amber-400 mt-1">{totalHoursLabel}</p>
+          <p className="text-[11px] text-zinc-500 mt-0.5">Total logged duration</p>
+        </div>
+        <div className="card p-4">
+          <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Last Check-In</p>
+          <p className="text-sm font-bold text-white mt-2">
+            {attendanceStats?.lastVisitAt ? formatDate(attendanceStats.lastVisitAt) : 'No visits yet'}
+          </p>
+          <p className="text-[11px] text-zinc-500 mt-0.5">
+            {activeCheckIn ? 'Currently inside' : 'Ready to check in'}
+          </p>
         </div>
       </div>
 
