@@ -213,11 +213,7 @@ export function MembersPage() {
                       <td className="td">
                         <div className="flex items-center gap-3">
                           <div className="w-9 h-9 rounded-full bg-red-600/15 border border-red-500/25 flex items-center justify-center font-bold text-xs text-red-500 shrink-0">
-                            {m.photoUrl ? (
-                              <img src={m.photoUrl} alt={m.fullName} className="w-9 h-9 rounded-full object-cover" />
-                            ) : (
-                              m.fullName.charAt(0)
-                            )}
+                            {m.fullName.charAt(0).toUpperCase()}
                           </div>
                           <div>
                             <Link to={`/members/${m.id}`} className="font-semibold hover:text-red-500">

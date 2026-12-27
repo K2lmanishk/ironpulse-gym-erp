@@ -96,20 +96,6 @@ export function MemberDetailPage() {
     }
   };
 
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const fd = new FormData();
-    fd.append('file', file);
-    try {
-      await api(`/api/members/${id}/photo`, { method: 'POST', body: fd });
-      toast('Profile photo updated!', 'success');
-      load();
-    } catch (err: any) {
-      toast(err.message, 'error');
-    }
-  };
-
   const handleDocUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -167,10 +153,6 @@ export function MemberDetailPage() {
               <CreditCard className="w-3.5 h-3.5 text-emerald-500" /> {latestMs ? 'Update / Renew Plan' : 'Assign Plan'}
             </button>
           )}
-          <label className="btn-secondary cursor-pointer !text-xs">
-            <Upload className="w-3.5 h-3.5" /> Photo
-            <input type="file" accept="image/*" hidden onChange={handlePhotoUpload} />
-          </label>
           <button onClick={() => setTab('card')} className="btn-primary !text-xs">
             <Printer className="w-3.5 h-3.5" /> Membership Card
           </button>
@@ -180,11 +162,7 @@ export function MemberDetailPage() {
       {/* Hero Profile Header */}
       <div className="no-print card p-6 flex flex-col md:flex-row items-start md:items-center gap-5">
         <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-red-600/25 to-red-900/25 border border-red-500/30 flex items-center justify-center text-3xl font-extrabold text-red-500 shrink-0 overflow-hidden">
-          {member.photoUrl ? (
-            <img src={member.photoUrl} alt={member.fullName} className="w-full h-full object-cover" />
-          ) : (
-            member.fullName.charAt(0)
-          )}
+          {member.fullName.charAt(0).toUpperCase()}
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">

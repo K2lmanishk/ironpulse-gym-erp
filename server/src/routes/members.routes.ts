@@ -490,19 +490,6 @@ router.post(
 );
 
 router.post(
-  '/:id/photo',
-  authenticate,
-  requirePermission('members.write'),
-  upload.single('file'),
-  asyncHandler(async (req, res) => {
-    if (!req.file) throw new AppError('No image file uploaded.', 400);
-    const photoUrl = `/uploads/${req.file.filename}`;
-    const member = await prisma.member.update({ where: { id: req.params.id }, data: { photoUrl } });
-    res.json({ photoUrl, member });
-  })
-);
-
-router.post(
   '/:id/documents',
   authenticate,
   requirePermission('members.write'),

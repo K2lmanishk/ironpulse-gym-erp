@@ -167,6 +167,85 @@ router.patch(
   })
 );
 
+router.put(
+  '/users/:id',
+  authenticate,
+  requirePermission('settings.write'),
+  validate(
+    z.object({
+      fullName: z.string().min(2).optional(),
+      email: z.string().email().optional(),
+      phone: z.string().optional().nullable(),
+      password: z.string().min(6).optional().or(z.literal('')),
+      roleId: z.string().min(1).optional(),
+      isActive: z.boolean().optional(),
+    })
+  ),
+  asyncHandler(async (req, res) => {
+    const u = await prisma.user.findUnique({ where: { id: req.params.id } });
+    if (!u || u.deletedAt) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+
+    if (req.body.roleId) {
+      const role = await prisma.role.findUnique({ where: { id: req.body.roleId } });
+      if (!role) {
+        res.status(404).json({ error: 'Role not found' });
+        return;
+      }
+      if (u.id === req.user?.id && role.name !== 'SUPER_ADMIN') {
+        res.status(400).json({ error: 'You cannot remove Super Admin role from your own account.' });
+        return;
+      }
+    }
+
+    if (u.id === req.user?.id && req.body.isActive === false) {
+      res.status(400).json({ error: 'You cannot deactivate your own account.' });
+      return;
+    }
+
+    const updateData: Record<string, unknown> = {};
+    if (req.body.fullName !== undefined) updateData.fullName = req.body.fullName.trim();
+    if (req.body.email !== undefined) updateData.email = req.body.email.toLowerCase().trim();
+    if (req.body.phone !== undefined) updateData.phone = req.body.phone || null;
+    if (req.body.roleId !== undefined) updateData.roleId = req.body.roleId;
+    if (req.body.isActive !== undefined) updateData.isActive = req.body.isActive;
+    if (req.body.password) updateData.passwordHash = await hashPassword(req.body.password);
+
+    const updated = await prisma.user.update({
+      where: { id: u.id },
+      data: updateData,
+      select: { id: true, fullName: true, email: true, phone: true, roleId: true, isActive: true, role: { select: { name: true, displayName: true } } },
+    });
+    await logAudit(req, 'UPDATE', 'User', u.id, `Updated user ${updated.email}`);
+    res.json(updated);
+  })
+);
+
+router.delete(
+  '/users/:id',
+  authenticate,
+  requirePermission('settings.write'),
+  asyncHandler(async (req, res) => {
+    const u = await prisma.user.findUnique({ where: { id: req.params.id } });
+    if (!u || u.deletedAt) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+    if (u.id === req.user?.id) {
+      res.status(400).json({ error: 'You cannot delete your own account.' });
+      return;
+    }
+    await prisma.user.update({
+      where: { id: u.id },
+      data: { deletedAt: new Date(), isActive: false },
+    });
+    await logAudit(req, 'DELETE', 'User', u.id, `Deleted user ${u.email}`);
+    res.json({ message: 'User deleted successfully.' });
+  })
+);
+
 // JSON Full Data Backup Export
 router.get(
   '/backup',
