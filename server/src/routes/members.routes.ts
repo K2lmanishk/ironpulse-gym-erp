@@ -26,14 +26,28 @@ const router = Router();
 const uploadDir = path.resolve(env.UPLOAD_DIR);
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
 
+const ALLOWED_UPLOAD_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.pdf']);
+const ALLOWED_UPLOAD_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, uploadDir),
   filename: (_req, file, cb) => {
-    const safeExt = path.extname(file.originalname).replace(/[^a-zA-Z0-9.]/g, '');
+    const safeExt = path.extname(file.originalname).toLowerCase().replace(/[^a-z0-9.]/g, '');
     cb(null, `${Date.now()}-${Math.round(Math.random() * 1e6)}${safeExt}`);
   },
 });
-const upload = multer({ storage, limits: { fileSize: 5 * 1024 * 1024 } });
+const upload = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (!ALLOWED_UPLOAD_EXT.has(ext) || !ALLOWED_UPLOAD_MIME.has(file.mimetype)) {
+      cb(new AppError('Only JPG, PNG, WEBP images or PDF documents are allowed.', 400));
+      return;
+    }
+    cb(null, true);
+  },
+});
 
 const memberCreateSchema = z.object({
   fullName: z.string().min(2),
@@ -428,6 +442,11 @@ router.post(
   authenticate,
   validate(measurementSchema),
   asyncHandler(async (req, res) => {
+    const canWrite =
+      req.user?.role === 'SUPER_ADMIN' ||
+      req.user?.permissions.includes('members.write') ||
+      req.user?.memberId === req.params.id;
+    if (!canWrite) throw new AppError('Forbidden: insufficient permissions.', 403);
     const bmi = calculateBmi(req.body.weightKg, req.body.heightCm);
     const m = await prisma.bodyMeasurement.create({
       data: {
@@ -446,6 +465,11 @@ router.post(
   authenticate,
   upload.single('file'),
   asyncHandler(async (req, res) => {
+    const canWrite =
+      req.user?.role === 'SUPER_ADMIN' ||
+      req.user?.permissions.includes('members.write') ||
+      req.user?.memberId === req.params.id;
+    if (!canWrite) throw new AppError('Forbidden: insufficient permissions.', 403);
     if (!req.file) throw new AppError('Photo file required.', 400);
     const p = await prisma.progressPhoto.create({
       data: {

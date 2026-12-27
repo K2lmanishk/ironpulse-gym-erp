@@ -6,18 +6,21 @@ import {
   QrCode,
   Dumbbell,
   Bell,
-  Building2,
   Settings,
   LogOut,
   Sun,
   Moon,
   Menu,
   X,
-  ExternalLink,
+  FileCode2,
   Sparkles,
+  Loader2,
 } from 'lucide-react';
+import { api } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { useToast } from '../../context/ToastContext';
+import { Modal } from '../ui';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, perm: 'dashboard.read' },
@@ -28,17 +31,38 @@ const NAV_ITEMS = [
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, logout, hasPermission, branches, activeBranchId, setActiveBranchId } = useAuth();
+  const { user, logout, hasPermission } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { toast } = useToast();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [showDocs, setShowDocs] = useState(false);
+  const [docsSpec, setDocsSpec] = useState<any>(null);
+  const [docsLoading, setDocsLoading] = useState(false);
   const location = useLocation();
+
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
 
   const visibleItems =
     user?.role === 'MEMBER'
       ? [{ to: '/portal', label: 'My Member Portal', icon: Sparkles, perm: 'portal.access' }]
       : NAV_ITEMS.filter((item) => hasPermission(item.perm));
 
-  const isMultiBranchAdmin = user?.role === 'SUPER_ADMIN' || user?.role === 'GYM_OWNER';
+  const openApiDocs = async () => {
+    setShowDocs(true);
+    if (docsSpec) return;
+    setDocsLoading(true);
+    try {
+      const spec = await api<any>('/api/openapi.json');
+      setDocsSpec(spec);
+    } catch (err: any) {
+      toast(err.message || 'Unable to load API documentation.', 'error');
+      setShowDocs(false);
+    } finally {
+      setDocsLoading(false);
+    }
+  };
+
+  const docPaths = docsSpec?.paths ? Object.entries(docsSpec.paths) : [];
 
   return (
     <div className="min-h-screen flex bg-slate-50 dark:bg-[#09090b] text-slate-900 dark:text-zinc-100">
@@ -99,15 +123,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="p-3 border-t border-slate-200 dark:border-zinc-800/80 space-y-2">
-          <a
-            href="/api/docs"
-            target="_blank"
-            rel="noreferrer"
-            className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800/60"
-          >
-            <span>Swagger API Docs</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
+          {isSuperAdmin && (
+            <button
+              type="button"
+              onClick={openApiDocs}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800/60 transition"
+            >
+              <span>API Docs (OpenAPI)</span>
+              <FileCode2 className="w-3.5 h-3.5 text-red-500" />
+            </button>
+          )}
           <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-zinc-900">
             <div className="w-8 h-8 rounded-full bg-red-600/20 border border-red-500/30 flex items-center justify-center text-xs font-bold text-red-500 shrink-0">
               {user?.fullName.charAt(0).toUpperCase()}
@@ -164,6 +189,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">{children}</main>
       </div>
+
+      {/* Super Admin Only API Docs Viewer */}
+      {isSuperAdmin && (
+        <Modal open={showDocs} onClose={() => setShowDocs(false)} title="Swagger / OpenAPI Documentation (Super Admin)" size="lg">
+          {docsLoading ? (
+            <div className="py-12 flex items-center justify-center gap-2 text-sm text-zinc-400">
+              <Loader2 className="w-4 h-4 animate-spin" /> Loading OpenAPI specification...
+            </div>
+          ) : docsSpec ? (
+            <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-1">
+              <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-xs">
+                <p className="font-bold text-white">{docsSpec.info?.title} <span className="text-red-400">v{docsSpec.info?.version}</span></p>
+                <p className="text-zinc-400 mt-1">{docsSpec.info?.description}</p>
+              </div>
+              <div className="space-y-2">
+                {docPaths.map(([routePath, methods]: [string, any]) => (
+                  <div key={routePath} className="p-3 rounded-xl bg-zinc-900/70 border border-zinc-800">
+                    <p className="font-mono text-xs font-semibold text-white">{routePath}</p>
+                    <div className="mt-2 space-y-1">
+                      {Object.entries(methods).map(([method, info]: [string, any]) => (
+                        <div key={method} className="flex items-center gap-2 text-xs">
+                          <span className="px-2 py-0.5 rounded font-mono uppercase text-[10px] font-bold bg-red-500/20 text-red-400">
+                            {method}
+                          </span>
+                          <span className="text-zinc-300">{info?.summary || 'Endpoint'}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </Modal>
+      )}
     </div>
   );
 }

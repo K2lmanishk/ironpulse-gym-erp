@@ -6,6 +6,7 @@ import path from 'path';
 import rateLimit from 'express-rate-limit';
 import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env';
+import { authenticate, requireRole } from './middleware/auth';
 import { errorHandler } from './middleware/errorHandler';
 import { openApiSpec } from './docs/openapi';
 
@@ -19,6 +20,9 @@ import portalRoutes from './routes/portal.routes';
 
 const app = express();
 
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(
   cors({
@@ -26,24 +30,45 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '5mb' }));
-app.use(express.urlencoded({ extended: true }));
-app.use(morgan('dev'));
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+app.use(morgan(env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
   message: { error: 'Too many authentication attempts. Please try again later.' },
 });
 
-app.use('/uploads', express.static(path.resolve(env.UPLOAD_DIR)));
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 400,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Please slow down and try again.' },
+});
+
+app.use('/api', apiLimiter);
+
+app.use(
+  '/uploads',
+  (_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'");
+    next();
+  },
+  express.static(path.resolve(env.UPLOAD_DIR))
+);
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', service: 'IronPulse Gym ERP API', timestamp: new Date().toISOString() });
 });
 
-app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
-app.get('/api/openapi.json', (_req, res) => res.json(openApiSpec));
+// Swagger API Docs — strictly restricted to SUPER_ADMIN
+app.use('/api/docs', authenticate, requireRole('SUPER_ADMIN'), swaggerUi.serve, swaggerUi.setup(openApiSpec));
+app.get('/api/openapi.json', authenticate, requireRole('SUPER_ADMIN'), (_req, res) => res.json(openApiSpec));
 
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/dashboard', dashboardRoutes);

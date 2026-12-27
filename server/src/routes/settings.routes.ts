@@ -58,13 +58,17 @@ router.put(
       return;
     }
 
-    let finalIds: string[] = req.body.permissionIds;
+    const allowedPerms = await prisma.permission.findMany({
+      where: { code: { in: ACTIVE_PERMISSION_CODES } },
+      select: { id: true, code: true },
+    });
+    const allowedIdSet = new Set(allowedPerms.map((p) => p.id));
+    let finalIds = Array.from(new Set((req.body.permissionIds as string[]).filter((id) => allowedIdSet.has(id))));
+
     if (role.name === 'SUPER_ADMIN') {
-      const requiredPerms = await prisma.permission.findMany({
-        where: { code: { in: ['settings.read', 'settings.write'] } },
-        select: { id: true },
-      });
-      const requiredSet = new Set(requiredPerms.map((p) => p.id));
+      const requiredSet = new Set(
+        allowedPerms.filter((p) => p.code === 'settings.read' || p.code === 'settings.write').map((p) => p.id)
+      );
       finalIds = Array.from(new Set([...finalIds, ...requiredSet]));
     }
 
@@ -124,6 +128,10 @@ router.patch(
       res.status(404).json({ error: 'User not found' });
       return;
     }
+    if (u.id === req.user?.id && u.isActive) {
+      res.status(400).json({ error: 'You cannot deactivate your own account.' });
+      return;
+    }
     const updated = await prisma.user.update({ where: { id: u.id }, data: { isActive: !u.isActive }, select: { id: true, isActive: true } });
     res.json(updated);
   })
@@ -143,6 +151,10 @@ router.patch(
     const role = await prisma.role.findUnique({ where: { id: req.body.roleId } });
     if (!role) {
       res.status(404).json({ error: 'Role not found' });
+      return;
+    }
+    if (u.id === req.user?.id && role.name !== 'SUPER_ADMIN') {
+      res.status(400).json({ error: 'You cannot remove Super Admin role from your own account.' });
       return;
     }
     const updated = await prisma.user.update({

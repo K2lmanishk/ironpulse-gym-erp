@@ -11,6 +11,7 @@ const router = Router();
 router.get(
   '/overview',
   authenticate,
+  requirePermission('notifications.read'),
   asyncHandler(async (_req, res) => {
     const [notifications, templates, feedback, topReferrers] = await Promise.all([
       prisma.notification.findMany({
@@ -59,6 +60,7 @@ router.post(
 router.patch(
   '/notifications/:id/read',
   authenticate,
+  requirePermission('notifications.read'),
   asyncHandler(async (req, res) => {
     const n = await prisma.notification.update({ where: { id: req.params.id }, data: { status: 'READ', readAt: new Date() } });
     res.json(n);
