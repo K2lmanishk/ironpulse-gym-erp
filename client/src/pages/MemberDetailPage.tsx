@@ -483,35 +483,81 @@ export function MemberDetailPage() {
         </form>
       </Modal>
 
-      <Modal open={showPlanModal} onClose={() => setShowPlanModal(false)} title="Update / Renew Member Plan" size="sm">
+      <Modal
+        open={showPlanModal}
+        onClose={() => setShowPlanModal(false)}
+        title={
+          pForm.mode === 'RENEW'
+            ? 'Renew / Extend Current Plan'
+            : pForm.mode === 'CHANGE'
+            ? 'Change / Upgrade Plan'
+            : 'Assign Membership Plan'
+        }
+        size="sm"
+      >
         <form onSubmit={savePlanUpdate} className="space-y-3">
-          <div>
-            <label className="label">Action</label>
-            <select className="input" value={pForm.mode} onChange={(e) => setPForm({ ...pForm, mode: e.target.value })}>
-              <option value="CHANGE">Change / Upgrade Plan (starts today)</option>
-              <option value="RENEW">Renew / Extend (from current expiry)</option>
-              <option value="ASSIGN">Assign New Plan</option>
-            </select>
-          </div>
-          <div>
-            <label className="label">Membership Plan *</label>
-            <select
-              required
-              className="input"
-              value={pForm.planId}
-              onChange={(e) => {
-                const sel = plans.find((p) => p.id === e.target.value);
-                setPForm({ ...pForm, planId: e.target.value, amountPaid: sel ? String(sel.price) : pForm.amountPaid });
-              }}
-            >
-              <option value="">Select plan...</option>
-              {plans.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} — {formatINR(p.price)} ({p.durationDays} days)
-                </option>
-              ))}
-            </select>
-          </div>
+          {(() => {
+            const selPlan = plans.find((p) => p.id === pForm.planId);
+            const isRenew = pForm.mode === 'RENEW';
+            const now = new Date();
+            const curEnd = latestMs?.endDate ? new Date(latestMs.endDate) : null;
+            const previewStart = isRenew && curEnd && curEnd > now && latestMs?.status === 'ACTIVE' ? curEnd : now;
+            const previewEnd = selPlan
+              ? new Date(previewStart.getTime() + selPlan.durationDays * 86400000)
+              : null;
+
+            return (
+              <>
+                <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-xs space-y-1">
+                  {isRenew ? (
+                    <>
+                      <p className="font-bold text-emerald-400">Extends your current plan</p>
+                      <p className="text-zinc-400">
+                        {curEnd && curEnd > now && latestMs?.status === 'ACTIVE'
+                          ? `Starts after current expiry (${formatDate(curEnd)}) so no days are lost.`
+                          : 'Current plan is expired — starts today.'}
+                      </p>
+                    </>
+                  ) : pForm.mode === 'CHANGE' ? (
+                    <>
+                      <p className="font-bold text-amber-400">Replaces current active plan</p>
+                      <p className="text-zinc-400">
+                        Previous plan ({latestMs?.plan?.name || 'None'}) will be marked <strong>UPGRADED</strong> and the new plan starts today.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="font-bold text-sky-400">Assigns a new membership plan starting today.</p>
+                  )}
+                  {previewEnd && (
+                    <p className="text-zinc-200 pt-1">
+                      Period: <strong>{formatDate(previewStart)}</strong> → <strong>{formatDate(previewEnd)}</strong>
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="label">Membership Plan *</label>
+                  <select
+                    required
+                    disabled={isRenew && Boolean(latestMs?.planId)}
+                    className="input disabled:opacity-70"
+                    value={pForm.planId}
+                    onChange={(e) => {
+                      const sel = plans.find((p) => p.id === e.target.value);
+                      setPForm({ ...pForm, planId: e.target.value, amountPaid: sel ? String(sel.price) : pForm.amountPaid });
+                    }}
+                  >
+                    <option value="">Select plan...</option>
+                    {plans.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} — {formatINR(p.price)} ({p.durationDays} days)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            );
+          })()}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="label">Amount Paid (₹)</label>
