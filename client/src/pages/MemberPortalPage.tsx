@@ -262,7 +262,6 @@ export function MemberPortalPage() {
 
   const { member, announcements = [], activeCheckIn, attendanceStats } = data;
   const activeMs = member.memberships?.[0];
-  const coach = member.trainerAssignments?.[0]?.trainer;
   const diet = member.dietPlans?.[0];
   const totalVisits = attendanceStats?.totalVisits ?? (member.attendance || []).filter((a: any) => a.status === 'ALLOWED').length;
   const thisMonthVisits = attendanceStats?.thisMonthVisits ?? 0;
@@ -319,7 +318,6 @@ export function MemberPortalPage() {
           <p className="text-sm text-zinc-300">
             Plan: <strong>{activeMs?.plan?.name || 'None'}</strong> {activeMs && `• Valid till ${formatDate(activeMs.endDate)}`}
           </p>
-          {coach && <p className="text-xs text-zinc-400">Assigned Coach: <strong className="text-white">{coach.fullName}</strong></p>}
           <div className="flex flex-wrap justify-center md:justify-start gap-2 pt-2">
             <button onClick={openScannerModal} className="btn-primary !text-xs">
               <QrCode className="w-3.5 h-3.5" /> {activeCheckIn ? 'Scan Desk QR to Check Out' : 'Scan Desk QR to Check In'}

@@ -29,7 +29,6 @@ export function MembersPage() {
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<any>(null);
   const [plans, setPlans] = useState<any[]>([]);
-  const [trainers, setTrainers] = useState<any[]>([]);
 
   const emptyForm = {
     fullName: '',
@@ -48,7 +47,6 @@ export function MembersPage() {
     fitnessLevel: 'BEGINNER',
     branchId: branches[0]?.id || '',
     planId: '',
-    trainerId: '',
     paymentMethod: 'UPI',
     amountPaid: '',
     couponCode: '',
@@ -100,7 +98,6 @@ export function MembersPage() {
         branchId: form.branchId || (activeBranchId !== 'ALL' ? activeBranchId : branches[0]?.id),
         amountPaid: form.amountPaid !== '' ? Number(form.amountPaid) : undefined,
         planId: form.planId || undefined,
-        trainerId: form.trainerId || undefined,
       };
       const created = await api<any>('/api/members', { method: 'POST', body: JSON.stringify(payload) });
       toast(`Member ${created.fullName} (${created.memberCode}) added!`, 'success');
@@ -203,7 +200,6 @@ export function MembersPage() {
                   <th className="th">Member</th>
                   <th className="th">ID & Branch</th>
                   <th className="th">Current Plan</th>
-                  <th className="th">Trainer</th>
                   <th className="th">Due</th>
                   <th className="th">Status</th>
                   <th className="th text-right">Actions</th>
@@ -212,7 +208,6 @@ export function MembersPage() {
               <tbody>
                 {data.items.map((m: any) => {
                   const latest = m.memberships?.[0];
-                  const trainer = m.trainerAssignments?.[0]?.trainer;
                   return (
                     <tr key={m.id} className="hover:bg-slate-50 dark:hover:bg-zinc-800/40 transition">
                       <td className="td">
@@ -242,7 +237,6 @@ export function MembersPage() {
                           {latest ? `Exp: ${formatDate(latest.endDate)}` : '—'}
                         </p>
                       </td>
-                      <td className="td text-xs">{trainer?.fullName || <span className="text-zinc-500">Unassigned</span>}</td>
                       <td className="td text-xs font-semibold">
                         {latest?.balanceDue > 0 ? (
                           <span className="text-amber-500">{formatINR(latest.balanceDue)}</span>
@@ -304,7 +298,6 @@ export function MembersPage() {
             <div><label className="label">Blood Group</label><input className="input" value={form.bloodGroup} onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })} /></div>
             <div><label className="label">Branch *</label><select required className="input" value={form.branchId} onChange={(e) => setForm({ ...form, branchId: e.target.value })}>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>
             <div><label className="label">Fitness Goal</label><select className="input" value={form.fitnessGoal} onChange={(e) => setForm({ ...form, fitnessGoal: e.target.value })}><option value="GENERAL_FITNESS">General Fitness</option><option value="WEIGHT_LOSS">Weight Loss</option><option value="MUSCLE_GAIN">Muscle Gain</option><option value="STRENGTH">Strength</option><option value="ENDURANCE">Endurance</option><option value="REHAB">Rehab</option></select></div>
-            <div><label className="label">Assign Trainer</label><select className="input" value={form.trainerId} onChange={(e) => setForm({ ...form, trainerId: e.target.value })}><option value="">Unassigned</option>{trainers.map((t) => <option key={t.id} value={t.id}>{t.fullName}</option>)}</select></div>
             <div><label className="label">Emergency Name</label><input className="input" value={form.emergencyContactName} onChange={(e) => setForm({ ...form, emergencyContactName: e.target.value })} /></div>
             <div><label className="label">Emergency Phone</label><input className="input" value={form.emergencyContactPhone} onChange={(e) => setForm({ ...form, emergencyContactPhone: e.target.value })} /></div>
             <div><label className="label">Medical Conditions</label><input className="input" placeholder="None / details" value={form.medicalConditions} onChange={(e) => setForm({ ...form, medicalConditions: e.target.value })} /></div>

@@ -8,9 +8,7 @@ import {
   Activity,
   IndianRupee,
   Clock,
-  TrendingDown,
   RefreshCw,
-  Star,
   Plus,
   Pencil,
   CreditCard,
@@ -115,7 +113,7 @@ export function DashboardPage() {
 
   if (loading || !data) return <LoadingState text="Loading real-time gym analytics..." />;
 
-  const { kpis, revenueChart, growthChart, attendanceChart, planDistribution, trainerPerformance, recentTransactions, upcomingExpirations } = data;
+  const { kpis, revenueChart, growthChart, attendanceChart, planDistribution, recentTransactions, upcomingExpirations } = data;
 
   return (
     <div className="space-y-6">
@@ -150,10 +148,9 @@ export function DashboardPage() {
       </div>
 
       {/* Row 2: Financials */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard title="Monthly Revenue" value={formatINR(kpis.monthlyRevenue)} subtitle="Memberships + PT + Retail" icon={IndianRupee} accent="emerald" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <StatCard title="Monthly Revenue" value={formatINR(kpis.monthlyRevenue)} subtitle="Memberships & renewals" icon={IndianRupee} accent="emerald" />
         <StatCard title="Pending Payments" value={formatINR(kpis.pendingPayments)} subtitle="Installments & dues" icon={Clock} accent="amber" />
-        <StatCard title="Monthly Expenses" value={formatINR(kpis.monthlyExpenses)} subtitle="Rent, utilities, ops & payroll" icon={TrendingDown} accent="red" />
       </div>
 
       {/* Gym Subscription Plans */}
@@ -210,8 +207,8 @@ export function DashboardPage() {
         <div className="card p-5 xl:col-span-2">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="font-bold text-base">Revenue vs Expenses (6 Months)</h3>
-              <p className="text-xs text-slate-500 dark:text-zinc-400">Cashflow including membership, PT & supplement sales</p>
+              <h3 className="font-bold text-base">Revenue Trend (6 Months)</h3>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">Monthly membership & renewal collections</p>
             </div>
           </div>
           <div className="h-72">
@@ -221,10 +218,6 @@ export function DashboardPage() {
                   <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
                     <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="expGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#ef4444" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#27272a" opacity={0.35} />
@@ -236,7 +229,6 @@ export function DashboardPage() {
                 />
                 <Legend />
                 <Area type="monotone" dataKey="revenue" name="Revenue" stroke="#10b981" strokeWidth={2.5} fill="url(#revGrad)" />
-                <Area type="monotone" dataKey="expenses" name="Expenses" stroke="#ef4444" strokeWidth={2} fill="url(#expGrad)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -300,8 +292,8 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {/* Bottom Tables: Recent Transactions, Upcoming Expirations & Trainer Leaderboard */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+      {/* Bottom Tables: Recent Transactions & Upcoming Expirations */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <div className="card overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between">
             <h3 className="font-bold text-sm">Recent Transactions</h3>
@@ -351,33 +343,6 @@ export function DashboardPage() {
                 </div>
               ))
             )}
-          </div>
-        </div>
-
-        <div className="card overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between">
-            <h3 className="font-bold text-sm">Trainer Performance</h3>
-            <button onClick={() => navigate('/attendance')} className="text-xs text-red-500 hover:underline font-medium">
-              Attendance
-            </button>
-          </div>
-          <div className="divide-y divide-slate-100 dark:divide-zinc-800/60">
-            {trainerPerformance.map((tr: any) => (
-              <div key={tr.id} className="px-5 py-3 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium truncate">{tr.name}</p>
-                  <p className="text-[11px] text-zinc-500 truncate">
-                    {tr.assignedMembers} members • {tr.completedSessions} PT done
-                  </p>
-                </div>
-                <div className="text-right shrink-0">
-                  <p className="text-xs font-bold text-emerald-500">{formatINR(tr.revenueGenerated)}</p>
-                  <p className="text-[11px] text-amber-400 inline-flex items-center gap-0.5">
-                    <Star className="w-3 h-3 fill-amber-400" /> {tr.rating}
-                  </p>
-                </div>
-              </div>
-            ))}
           </div>
         </div>
       </div>

@@ -152,7 +152,6 @@ export function MemberDetailPage() {
   if (loading || !member) return <LoadingState text="Loading 360° member profile..." />;
 
   const latestMs = member.memberships?.[0];
-  const activeTrainer = member.trainerAssignments?.find((t: any) => t.isActive)?.trainer;
   const latestMeasure = member.measurements?.[member.measurements.length - 1];
   const bmiCat = latestMeasure ? getBmiCategory(latestMeasure.bmi) : null;
 
@@ -198,7 +197,6 @@ export function MemberDetailPage() {
           </p>
           <div className="flex flex-wrap gap-4 mt-3 text-xs text-zinc-400">
             <span>Goal: <strong className="text-zinc-200">{member.fitnessGoal?.replace('_', ' ')}</strong></span>
-            <span>Trainer: <strong className="text-zinc-200">{activeTrainer?.fullName || 'Unassigned'}</strong></span>
             <span>Referral Code: <strong className="text-red-400 font-mono">{member.referralCode}</strong></span>
             <span>Points: <strong className="text-amber-400">{member.rewardPoints}</strong></span>
           </div>
