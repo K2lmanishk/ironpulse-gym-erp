@@ -136,7 +136,7 @@ export function MemberDetailPage() {
             <span className="font-mono text-xs px-2 py-0.5 rounded-lg bg-zinc-800 text-red-400">{member.memberCode}</span>
           </div>
           <p className="text-sm text-zinc-400 mt-1">
-            {member.phone} • {member.email || 'No email'} • {member.branch?.name}
+            {member.phone} • {member.email || 'No email'}
           </p>
           <div className="flex flex-wrap gap-4 mt-3 text-xs text-zinc-400">
             <span>Goal: <strong className="text-zinc-200">{member.fitnessGoal?.replace('_', ' ')}</strong></span>
@@ -161,7 +161,6 @@ export function MemberDetailPage() {
             { id: 'memberships', label: 'Memberships', count: member.memberships?.length },
             { id: 'attendance', label: 'Attendance', count: member.attendance?.length },
             { id: 'payments', label: 'Payments', count: member.payments?.length },
-            { id: 'workouts', label: 'Workouts', count: member.workoutPlans?.length },
             { id: 'diet', label: 'Diet Plans', count: member.dietPlans?.length },
             { id: 'progress', label: 'Body & BMI', count: member.measurements?.length },
             { id: 'docs', label: 'Documents', count: member.documents?.length },
@@ -270,33 +269,12 @@ export function MemberDetailPage() {
         </div>
       )}
 
-      {tab === 'workouts' && (
-        <div className="space-y-4">
-          {member.workoutPlans.map((wp: any) => (
-            <div key={wp.id} className="card p-5">
-              <div className="flex justify-between items-start mb-3">
-                <div>
-                  <h3 className="font-bold flex items-center gap-2"><Dumbbell className="w-4 h-4 text-red-500" /> {wp.title}</h3>
-                  <p className="text-xs text-zinc-400">{wp.difficulty} • {wp.goal} • {wp.durationWks} weeks • Coach: {wp.trainer?.fullName || 'Self'}</p>
-                </div>
-                <Badge label={wp.status} />
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
-                {wp.details.map((d: any) => (
-                  <div key={d.id} className="p-3 rounded-xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800">
-                    <p className="font-bold text-red-500">{d.dayOfWeek} • {d.exercise?.name}</p>
-                    <p className="text-zinc-400 mt-0.5">{d.sets} sets × {d.reps} • Rest {d.restSeconds}s {d.targetWeight ? `• ${d.targetWeight}` : ''}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
       {tab === 'diet' && (
         <div className="space-y-4">
-          {member.dietPlans.map((dp: any) => (
+          {(member.dietPlans || []).length === 0 ? (
+            <div className="card p-6 text-center text-xs text-zinc-500">No diet plans assigned yet.</div>
+          ) : (
+            (member.dietPlans || []).map((dp: any) => (
             <div key={dp.id} className="card p-5">
               <div className="flex justify-between items-start mb-3">
                 <div>
@@ -313,7 +291,7 @@ export function MemberDetailPage() {
                 ))}
               </div>
             </div>
-          ))}
+          )))}
         </div>
       )}
 
@@ -404,8 +382,7 @@ export function MemberDetailPage() {
               <div className="min-w-0">
                 <p className="text-xl font-extrabold truncate">{member.fullName}</p>
                 <p className="font-mono text-sm text-red-400 font-bold mt-0.5">{member.memberCode}</p>
-                <p className="text-xs text-zinc-400 mt-2">{member.branch?.name}</p>
-                <p className="text-xs text-zinc-300 mt-0.5">{latestMs?.plan?.name || 'No active plan'}</p>
+                <p className="text-xs text-zinc-300 mt-2">{latestMs?.plan?.name || 'No active plan'}</p>
                 {latestMs && <p className="text-[11px] text-zinc-400 mt-0.5">Valid till: {formatDate(latestMs.endDate)}</p>}
               </div>
             </div>

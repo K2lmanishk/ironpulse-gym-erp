@@ -1,61 +1,246 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
-import { Dumbbell, Utensils, Droplets, Gift, CalendarDays, Printer } from 'lucide-react';
+import {
+  Camera,
+  CheckCircle2,
+  Gift,
+  Loader2,
+  LogIn,
+  LogOut,
+  MessageSquare,
+  Printer,
+  QrCode,
+  Utensils,
+  XCircle,
+} from 'lucide-react';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
 import { api } from '../api/client';
 import { useToast } from '../context/ToastContext';
-import { Badge, LoadingState } from '../components/ui';
+import { Badge, LoadingState, Modal } from '../components/ui';
 import { formatDate, formatDateTime, formatINR } from '../utils/format';
 
 export function MemberPortalPage() {
   const { toast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
+  const [scanResult, setScanResult] = useState<{ ok: boolean; action?: string; message: string } | null>(null);
+  const [scanning, setScanning] = useState(false);
+
+  const [showScanner, setShowScanner] = useState(false);
+  const [manualDeskToken, setManualDeskToken] = useState('');
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraActive, setCameraActive] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const handledDeskRef = useRef<string | null>(null);
+
+  const [showFeedback, setShowFeedback] = useState(false);
+  const [fbForm, setFbForm] = useState({ type: 'FEEDBACK', category: 'FACILITY', rating: 5, subject: '', message: '' });
+
   const load = async () => {
     setLoading(true);
-    try { setData(await api('/api/portal/me')); } finally { setLoading(false); }
-  };
-  useEffect(() => { load(); }, []);
-
-  const addWater = async (liters: number) => {
-    await api('/api/diets/water', { method: 'POST', body: JSON.stringify({ memberId: data.member.id, liters }) });
-    toast(`Logged +${liters}L water intake!`, 'success'); load();
-  };
-
-  const bookClass = async (classId: string) => {
     try {
-      const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-      const res = await api<any>(`/api/classes/${classId}/book`, { method: 'POST', body: JSON.stringify({ memberId: data.member.id, classDate: tomorrow }) });
-      toast(res.waitlisted ? 'Added to waitlist!' : 'Class booked for tomorrow!', 'success'); load();
-    } catch (err: any) { toast(err.message, 'error'); }
+      setData(await api('/api/portal/me'));
+    } catch (err: any) {
+      toast(err.message || 'Failed to load member portal', 'error');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  if (loading || !data) return <LoadingState text="Loading your personal fitness portal..." />;
+  const stopCamera = () => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setCameraActive(false);
+  };
 
-  const { member, announcements, availableClasses } = data;
+  const performDeskScan = async (deskToken: string) => {
+    if (!deskToken.trim() || scanning) return;
+    setScanning(true);
+    setScanResult(null);
+    try {
+      const res = await api<any>('/api/portal/desk-scan', {
+        method: 'POST',
+        body: JSON.stringify({ deskToken: deskToken.trim() }),
+      });
+      setScanResult({ ok: true, action: res.action, message: res.message });
+      toast(res.message, 'success');
+      setShowScanner(false);
+      stopCamera();
+      setManualDeskToken('');
+      await load();
+    } catch (err: any) {
+      setScanResult({ ok: false, message: err.message || 'Check-in/out failed.' });
+      toast(err.message || 'Check-in/out failed.', 'error');
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+    return () => stopCamera();
+  }, []);
+
+  // Automatically process ?desk=<token> when member scans the Gym Desk QR with phone camera
+  useEffect(() => {
+    const deskParam = searchParams.get('desk');
+    if (deskParam && handledDeskRef.current !== deskParam) {
+      handledDeskRef.current = deskParam;
+      const next = new URLSearchParams(searchParams);
+      next.delete('desk');
+      setSearchParams(next, { replace: true });
+      performDeskScan(deskParam);
+    }
+  }, [searchParams]);
+
+  const startCameraScan = async () => {
+    setCameraError(null);
+    const hasDetector = typeof (window as any).BarcodeDetector === 'function';
+    if (!navigator.mediaDevices?.getUserMedia || !hasDetector) {
+      setCameraError('Live in-app camera QR scanning is not supported on this browser. Point your phone camera app at the Gym Desk QR, or paste the Desk Code below.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      streamRef.current = stream;
+      setCameraActive(true);
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+      const detector = new (window as any).BarcodeDetector({ formats: ['qr_code'] });
+      const tick = async () => {
+        if (!videoRef.current || !streamRef.current) return;
+        try {
+          const codes = await detector.detect(videoRef.current);
+          if (codes?.length > 0 && codes[0].rawValue) {
+            stopCamera();
+            await performDeskScan(codes[0].rawValue);
+            return;
+          }
+        } catch {
+          // ignore frame detection error
+        }
+        rafRef.current = requestAnimationFrame(tick);
+      };
+      rafRef.current = requestAnimationFrame(tick);
+    } catch {
+      setCameraError('Camera access denied. Allow camera permission or paste the Desk Code below.');
+    }
+  };
+
+  const openScannerModal = () => {
+    setCameraError(null);
+    setShowScanner(true);
+  };
+
+  const closeScannerModal = () => {
+    stopCamera();
+    setShowScanner(false);
+  };
+
+  const submitFeedback = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api('/api/engagement/feedback', {
+        method: 'POST',
+        body: JSON.stringify({ ...fbForm, memberId: data?.member?.id, memberName: data?.member?.fullName }),
+      });
+      toast('Feedback submitted! Thank you.', 'success');
+      setShowFeedback(false);
+      setFbForm({ type: 'FEEDBACK', category: 'FACILITY', rating: 5, subject: '', message: '' });
+    } catch (err: any) {
+      toast(err.message, 'error');
+    }
+  };
+
+  if (loading && !data) return <LoadingState text="Loading your personal fitness portal..." />;
+  if (!data?.member) {
+    return (
+      <div className="card p-10 text-center max-w-md mx-auto mt-10">
+        <h2 className="text-xl font-bold text-red-500">No Member Profile Found</h2>
+        <p className="text-sm text-zinc-400 mt-2">This account is not linked to an active member record.</p>
+      </div>
+    );
+  }
+
+  const { member, announcements = [], activeCheckIn } = data;
   const activeMs = member.memberships?.[0];
   const coach = member.trainerAssignments?.[0]?.trainer;
-  const workout = member.workoutPlans?.[0];
   const diet = member.dietPlans?.[0];
 
   return (
     <div className="space-y-6">
+      {/* Desk Scan Status Banner */}
+      {scanning && (
+        <div className="card p-4 border-sky-500/40 bg-sky-500/10 flex items-center gap-3 text-sm text-sky-300">
+          <Loader2 className="w-5 h-5 animate-spin shrink-0" />
+          Processing your Gym Desk QR scan...
+        </div>
+      )}
+      {scanResult && (
+        <div
+          className={`card p-4 flex items-center justify-between gap-3 text-sm ${
+            scanResult.ok
+              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+              : 'border-red-500/40 bg-red-500/10 text-red-300'
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            {scanResult.ok ? <CheckCircle2 className="w-5 h-5 shrink-0" /> : <XCircle className="w-5 h-5 shrink-0" />}
+            <div>
+              <p className="font-bold">{scanResult.action === 'CHECK_OUT' ? 'Checked Out' : scanResult.action === 'CHECK_IN' ? 'Checked In' : 'Scan Result'}</p>
+              <p className="text-xs opacity-90">{scanResult.message}</p>
+            </div>
+          </div>
+          <button onClick={() => setScanResult(null)} className="text-xs opacity-70 hover:opacity-100">Dismiss</button>
+        </div>
+      )}
+
       {/* Hero QR Pass */}
       <div className="rounded-3xl p-6 bg-gradient-to-br from-[#16161c] via-[#1f0e11] to-[#09090b] border border-zinc-800 text-white flex flex-col md:flex-row items-center justify-between gap-6">
         <div className="space-y-2 text-center md:text-left">
-          <Badge label={member.status} />
+          <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
+            <Badge label={member.status} />
+            {activeCheckIn ? (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                <LogIn className="w-3 h-3" /> Inside Gym since {formatDateTime(activeCheckIn.checkInTime)}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-800 text-zinc-300 border border-zinc-700">
+                <LogOut className="w-3 h-3" /> Not Checked In
+              </span>
+            )}
+          </div>
           <h1 className="text-3xl font-black tracking-tight">Welcome, {member.fullName}!</h1>
           <p className="text-sm text-zinc-400">
-            Member ID: <strong className="text-red-400 font-mono">{member.memberCode}</strong> • {member.branch?.name}
+            Member ID: <strong className="text-red-400 font-mono">{member.memberCode}</strong>
           </p>
           <p className="text-sm text-zinc-300">
             Plan: <strong>{activeMs?.plan?.name || 'None'}</strong> {activeMs && `• Valid till ${formatDate(activeMs.endDate)}`}
           </p>
-          <p className="text-xs text-zinc-400">Assigned Coach: <strong className="text-white">{coach?.fullName || 'Unassigned'}</strong></p>
+          {coach && <p className="text-xs text-zinc-400">Assigned Coach: <strong className="text-white">{coach.fullName}</strong></p>}
           <div className="flex flex-wrap justify-center md:justify-start gap-2 pt-2">
-            <button onClick={() => addWater(0.5)} className="btn-secondary !text-xs"><Droplets className="w-3.5 h-3.5 text-cyan-400" /> +0.5L Water</button>
-            <button onClick={() => window.print()} className="btn-primary !text-xs"><Printer className="w-3.5 h-3.5" /> Print Pass</button>
+            <button onClick={openScannerModal} className="btn-primary !text-xs">
+              <QrCode className="w-3.5 h-3.5" /> {activeCheckIn ? 'Scan Desk QR to Check Out' : 'Scan Desk QR to Check In'}
+            </button>
+            <button onClick={() => setShowFeedback(true)} className="btn-secondary !text-xs">
+              <MessageSquare className="w-3.5 h-3.5 text-amber-400" /> Feedback
+            </button>
+            <button onClick={() => window.print()} className="btn-secondary !text-xs">
+              <Printer className="w-3.5 h-3.5" /> Print Pass
+            </button>
           </div>
         </div>
         <div className="p-3 bg-white rounded-2xl shadow-xl shrink-0 text-center">
@@ -79,47 +264,70 @@ export function MemberPortalPage() {
         </div>
         <div className="card p-5 bg-gradient-to-br from-amber-500/10 to-transparent border-amber-500/30">
           <h3 className="font-bold flex items-center gap-2"><Gift className="w-4 h-4 text-amber-400" /> Refer & Earn</h3>
-          <p className="text-3xl font-black text-amber-400 mt-2">{member.rewardPoints} <span className="text-xs font-medium text-zinc-400">pts</span></p>
-          <p className="text-xs text-zinc-400 mt-1">Share code <strong className="font-mono text-white">{member.referralCode}</strong> to earn 250 pts per signup!</p>
+          <p className="text-3xl font-black text-amber-400 mt-2">{member.rewardPoints ?? 0} <span className="text-xs font-medium text-zinc-400">pts</span></p>
+          <p className="text-xs text-zinc-400 mt-1">Share code <strong className="font-mono text-white">{member.referralCode || '—'}</strong> to earn 250 pts per signup!</p>
         </div>
       </div>
 
-      {/* Workout & Diet */}
+      {/* Attendance & Payments */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="card p-5">
-          <h3 className="font-bold flex items-center gap-2 mb-3"><Dumbbell className="w-4 h-4 text-red-500" /> My Workout Plan</h3>
-          {workout ? (
-            <div className="space-y-2 text-xs">
-              <p className="font-semibold text-sm">{workout.title} ({workout.difficulty})</p>
-              {workout.details.slice(0, 6).map((d: any) => (
-                <div key={d.id} className="flex justify-between p-2.5 rounded-xl bg-zinc-900">
-                  <span><strong className="text-red-400">{d.dayOfWeek}</strong> {d.exercise?.name}</span>
-                  <span className="text-zinc-400">{d.sets}×{d.reps}</span>
+          <h3 className="font-bold mb-3">My Recent Attendance</h3>
+          <div className="space-y-2 text-xs">
+            {(member.attendance || []).length === 0 ? (
+              <p className="text-zinc-500">No check-ins yet. Scan the Gym Desk QR at the front desk to check in!</p>
+            ) : (
+              (member.attendance || []).slice(0, 8).map((a: any) => (
+                <div key={a.id} className="flex justify-between items-center p-2.5 rounded-xl bg-zinc-900/70">
+                  <div>
+                    <p className="font-medium text-zinc-200">{formatDateTime(a.checkInTime)}</p>
+                    <p className="text-[11px] text-zinc-500">{a.method} • {a.status}</p>
+                  </div>
+                  <span className={a.durationMins ? 'text-zinc-300' : 'text-emerald-400 font-semibold'}>
+                    {a.durationMins ? `${a.durationMins} min` : a.status === 'ALLOWED' ? 'Active' : 'Denied'}
+                  </span>
                 </div>
-              ))}
-            </div>
-          ) : <p className="text-xs text-zinc-500">No workout plan assigned yet.</p>}
+              ))
+            )}
+          </div>
         </div>
 
         <div className="card p-5">
-          <h3 className="font-bold flex items-center gap-2 mb-3"><Utensils className="w-4 h-4 text-emerald-500" /> My Diet Plan</h3>
-          {diet ? (
-            <div className="space-y-2 text-xs">
-              <p className="font-semibold text-sm">{diet.title} — {diet.targetCalories} kcal</p>
-              <p className="text-zinc-400">P: {diet.proteinGrams}g • C: {diet.carbsGrams}g • F: {diet.fatGrams}g • Water: {diet.waterLiters}L</p>
-              {diet.details.map((m: any) => (
-                <div key={m.id} className="flex justify-between p-2.5 rounded-xl bg-zinc-900">
-                  <span><strong className="text-emerald-400">{m.mealType}</strong> {m.foodName}</span>
-                  <span className="text-zinc-400">{m.calories} kcal</span>
+          <h3 className="font-bold mb-3">My Payments</h3>
+          <div className="space-y-2 text-xs">
+            {(member.payments || []).length === 0 ? (
+              <p className="text-zinc-500">No payment receipts yet.</p>
+            ) : (
+              (member.payments || []).slice(0, 8).map((p: any) => (
+                <div key={p.id} className="flex justify-between p-2.5 rounded-xl bg-zinc-900">
+                  <span>{p.receiptNumber} • {formatDate(p.paidAt)}</span>
+                  <span className="font-bold text-emerald-400">{formatINR(p.amount)}</span>
                 </div>
-              ))}
-            </div>
-          ) : <p className="text-xs text-zinc-500">No diet plan assigned yet.</p>}
+              ))
+            )}
+          </div>
         </div>
       </div>
 
+      {/* Diet Plan (if assigned) */}
+      {diet && (
+        <div className="card p-5">
+          <h3 className="font-bold flex items-center gap-2 mb-3"><Utensils className="w-4 h-4 text-emerald-500" /> My Diet Plan</h3>
+          <div className="space-y-2 text-xs">
+            <p className="font-semibold text-sm">{diet.title} — {diet.targetCalories} kcal</p>
+            <p className="text-zinc-400">P: {diet.proteinGrams}g • C: {diet.carbsGrams}g • F: {diet.fatGrams}g • Water: {diet.waterLiters}L</p>
+            {(diet.details || []).map((m: any) => (
+              <div key={m.id} className="flex justify-between p-2.5 rounded-xl bg-zinc-900">
+                <span><strong className="text-emerald-400">{m.mealType}</strong> {m.foodName}</span>
+                <span className="text-zinc-400">{m.calories} kcal</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Body Progress Chart */}
-      {member.measurements?.length > 0 && (
+      {(member.measurements || []).length > 0 && (
         <div className="card p-5">
           <h3 className="font-bold mb-3">My Weight & BMI Journey</h3>
           <div className="h-60">
@@ -137,37 +345,83 @@ export function MemberPortalPage() {
         </div>
       )}
 
-      {/* Book Classes & Recent Payments */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="card p-5">
-          <h3 className="font-bold flex items-center gap-2 mb-3"><CalendarDays className="w-4 h-4 text-sky-400" /> Book Tomorrow's Group Class</h3>
-          <div className="space-y-2">
-            {availableClasses.map((gc: any) => (
-              <div key={gc.id} className="flex items-center justify-between p-3 rounded-xl bg-zinc-900 text-xs">
-                <div><p className="font-bold text-sm">{gc.name}</p><p className="text-zinc-400">{gc.startTime} • {gc.trainer?.fullName}</p></div>
-                <button onClick={() => bookClass(gc.id)} className="btn-secondary !py-1 !px-3 !text-xs">Book</button>
-              </div>
-            ))}
+      {/* Scan Desk QR Modal */}
+      <Modal open={showScanner} onClose={closeScannerModal} title="Scan Gym Desk QR" size="sm">
+        <div className="space-y-4">
+          <p className="text-xs text-zinc-400">
+            Scan the QR displayed on the Gym Owner&apos;s Attendance page to toggle your Check-In / Check-Out automatically.
+          </p>
+
+          {cameraActive ? (
+            <div className="space-y-2">
+              <video ref={videoRef} className="w-full rounded-xl bg-black aspect-video object-cover" playsInline muted />
+              <button type="button" onClick={stopCamera} className="btn-secondary w-full !text-xs">Stop Camera</button>
+            </div>
+          ) : (
+            <button type="button" onClick={startCameraScan} className="btn-primary w-full">
+              <Camera className="w-4 h-4" /> Start Camera QR Scanner
+            </button>
+          )}
+
+          {cameraError && (
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs">
+              {cameraError}
+            </div>
+          )}
+
+          <div className="pt-3 border-t border-zinc-800 space-y-2">
+            <label className="label">Or enter Desk QR Code / Link</label>
+            <input
+              className="input font-mono text-xs"
+              placeholder="e.g. IPDESK-XXXXXX"
+              value={manualDeskToken}
+              onChange={(e) => setManualDeskToken(e.target.value)}
+            />
+            <button
+              type="button"
+              disabled={!manualDeskToken.trim() || scanning}
+              onClick={() => performDeskScan(manualDeskToken)}
+              className="btn-secondary w-full"
+            >
+              {scanning ? <Loader2 className="w-4 h-4 animate-spin" /> : <QrCode className="w-4 h-4" />}
+              {activeCheckIn ? 'Submit Check-Out' : 'Submit Check-In'}
+            </button>
           </div>
         </div>
-        <div className="card p-5">
-          <h3 className="font-bold mb-3">My Attendance & Payments</h3>
-          <div className="space-y-2 text-xs">
-            {member.payments.slice(0, 4).map((p: any) => (
-              <div key={p.id} className="flex justify-between p-2.5 rounded-xl bg-zinc-900">
-                <span>{p.receiptNumber} • {formatDate(p.paidAt)}</span>
-                <span className="font-bold text-emerald-400">{formatINR(p.amount)}</span>
-              </div>
-            ))}
-            {member.attendance.slice(0, 3).map((a: any) => (
-              <div key={a.id} className="flex justify-between p-2.5 rounded-xl bg-zinc-900/60 text-zinc-400">
-                <span>Check-in: {formatDateTime(a.checkInTime)}</span>
-                <span>{a.durationMins ? `${a.durationMins} min` : 'Active'}</span>
-              </div>
-            ))}
+      </Modal>
+
+      {/* Member Feedback Modal */}
+      <Modal open={showFeedback} onClose={() => setShowFeedback(false)} title="Send Feedback to Gym" size="sm">
+        <form onSubmit={submitFeedback} className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label">Type</label>
+              <select className="input" value={fbForm.type} onChange={(e) => setFbForm({ ...fbForm, type: e.target.value })}>
+                <option value="FEEDBACK">Feedback</option>
+                <option value="COMPLAINT">Complaint</option>
+                <option value="SUGGESTION">Suggestion</option>
+              </select>
+            </div>
+            <div>
+              <label className="label">Rating</label>
+              <select className="input" value={fbForm.rating} onChange={(e) => setFbForm({ ...fbForm, rating: Number(e.target.value) })}>
+                {[5, 4, 3, 2, 1].map((r) => (
+                  <option key={r} value={r}>{r} Star{r > 1 ? 's' : ''}</option>
+                ))}
+              </select>
+            </div>
           </div>
-        </div>
-      </div>
+          <div>
+            <label className="label">Subject *</label>
+            <input required className="input" value={fbForm.subject} onChange={(e) => setFbForm({ ...fbForm, subject: e.target.value })} />
+          </div>
+          <div>
+            <label className="label">Message *</label>
+            <textarea required rows={3} className="input" value={fbForm.message} onChange={(e) => setFbForm({ ...fbForm, message: e.target.value })} />
+          </div>
+          <button type="submit" className="btn-primary w-full">Submit Feedback</button>
+        </form>
+      </Modal>
     </div>
   );
 }

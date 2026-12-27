@@ -113,9 +113,9 @@ export function DashboardPage() {
       {/* Actionable Operational Alerts Bar */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { label: 'Low Stock Alerts', value: kpis.lowStockCount, icon: Package, to: '/inventory', color: 'text-amber-500' },
-          { label: 'Equipment Attention', value: kpis.dueMaintenanceCount, icon: Wrench, to: '/equipment', color: 'text-red-500' },
-          { label: 'Pending Leave Req.', value: kpis.pendingLeavesCount, icon: CalendarDays, to: '/staff', color: 'text-sky-500' },
+          { label: 'Low Stock Alerts', value: kpis.lowStockCount, icon: Package, to: '/notifications', color: 'text-amber-500' },
+          { label: 'Equipment Attention', value: kpis.dueMaintenanceCount, icon: Wrench, to: '/notifications', color: 'text-red-500' },
+          { label: 'Pending Leave Req.', value: kpis.pendingLeavesCount, icon: CalendarDays, to: '/notifications', color: 'text-sky-500' },
           { label: 'Open Feedback', value: kpis.openFeedbackCount, icon: AlertTriangle, to: '/notifications', color: 'text-purple-500' },
         ].map((item) => (
           <button
@@ -232,8 +232,8 @@ export function DashboardPage() {
         <div className="card overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between">
             <h3 className="font-bold text-sm">Recent Transactions</h3>
-            <button onClick={() => navigate('/finance')} className="text-xs text-red-500 hover:underline font-medium">
-              View All
+            <button onClick={() => navigate('/members')} className="text-xs text-red-500 hover:underline font-medium">
+              Members
             </button>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-zinc-800/60">
@@ -257,8 +257,8 @@ export function DashboardPage() {
         <div className="card overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between">
             <h3 className="font-bold text-sm">Upcoming Expirations (14d)</h3>
-            <button onClick={() => navigate('/memberships')} className="text-xs text-red-500 hover:underline font-medium">
-              Renew
+            <button onClick={() => navigate('/members')} className="text-xs text-red-500 hover:underline font-medium">
+              View Members
             </button>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-zinc-800/60">
@@ -284,8 +284,8 @@ export function DashboardPage() {
         <div className="card overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between">
             <h3 className="font-bold text-sm">Trainer Performance</h3>
-            <button onClick={() => navigate('/trainers')} className="text-xs text-red-500 hover:underline font-medium">
-              Manage
+            <button onClick={() => navigate('/attendance')} className="text-xs text-red-500 hover:underline font-medium">
+              Attendance
             </button>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-zinc-800/60">

@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../config/prisma';
@@ -7,6 +8,55 @@ import { asyncHandler, AppError } from '../middleware/errorHandler';
 import { addDays, endOfDay, endOfMonth, startOfDay, startOfMonth } from '../utils/helpers';
 
 const router = Router();
+
+export async function getOrCreateDeskQrToken(): Promise<{ token: string; updatedAt: Date }> {
+  const existing = await prisma.systemSetting.findUnique({ where: { key: 'DESK_QR_TOKEN' } });
+  if (existing && existing.value) {
+    return { token: existing.value, updatedAt: existing.updatedAt };
+  }
+  const token = `IPDESK-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
+  const created = await prisma.systemSetting.upsert({
+    where: { key: 'DESK_QR_TOKEN' },
+    update: { value: token },
+    create: {
+      key: 'DESK_QR_TOKEN',
+      value: token,
+      group: 'attendance',
+      description: 'Active Gym Desk QR token scanned by members for self check-in/out',
+    },
+  });
+  return { token: created.value, updatedAt: created.updatedAt };
+}
+
+router.get(
+  '/desk-qr',
+  authenticate,
+  requirePermission('attendance.read'),
+  asyncHandler(async (_req, res) => {
+    const desk = await getOrCreateDeskQrToken();
+    res.json(desk);
+  })
+);
+
+router.post(
+  '/desk-qr/rotate',
+  authenticate,
+  requirePermission('attendance.write'),
+  asyncHandler(async (_req, res) => {
+    const token = `IPDESK-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
+    const updated = await prisma.systemSetting.upsert({
+      where: { key: 'DESK_QR_TOKEN' },
+      update: { value: token },
+      create: {
+        key: 'DESK_QR_TOKEN',
+        value: token,
+        group: 'attendance',
+        description: 'Active Gym Desk QR token scanned by members for self check-in/out',
+      },
+    });
+    res.json({ token: updated.value, updatedAt: updated.updatedAt, message: 'Gym Desk QR rotated successfully.' });
+  })
+);
 
 const checkInSchema = z.object({
   identifier: z.string().min(1),

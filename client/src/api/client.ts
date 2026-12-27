@@ -1,7 +1,9 @@
 /// <reference types="vite/client" />
 
 const TOKEN_KEY = 'ironpulse_token';
-const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+const API_BASE = (import.meta.env.VITE_API_URL || 'https://ironpulse-gym-erp-api.onrender.com')
+  .replace(/\/api\/?$/, '')
+  .replace(/\/$/, '');
 
 function resolveUrl(path: string) {
   return path.startsWith('http') ? path : `${API_BASE}${path}`;

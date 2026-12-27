@@ -56,12 +56,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       try {
-        const me = await api<AuthUser>('/api/auth/me');
+        const res = await api<AuthUser | { user: AuthUser }>('/api/auth/me');
+        const me = 'user' in res && res.user ? res.user : (res as AuthUser);
+        if (!me || !me.role) {
+          throw new Error('Invalid user payload from /api/auth/me');
+        }
         setUser(me);
-        setActiveBranchId(me.role === 'SUPER_ADMIN' || me.role === 'GYM_OWNER' ? 'ALL' : me.branchId || 'ALL');
+        setActiveBranchId(
+          me.role === 'SUPER_ADMIN' || me.role === 'GYM_OWNER' ? 'ALL' : me.branchId || 'ALL'
+        );
         await loadBranches();
       } catch {
         clearToken();
+        setUser(null);
       } finally {
         setLoading(false);
       }
@@ -70,14 +77,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [loadBranches]);
 
   const login = async (email: string, password: string) => {
-    const data = await api<{ token: string; user: AuthUser }>('/api/auth/login', {
+    const data = await api<{ token?: string; user?: AuthUser }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
+    if (!data?.token || !data?.user) {
+      throw new Error('Unexpected login response from server.');
+    }
     setToken(data.token);
     setUser(data.user);
     setActiveBranchId(
-      data.user.role === 'SUPER_ADMIN' || data.user.role === 'GYM_OWNER' ? 'ALL' : data.user.branchId || 'ALL'
+      data.user.role === 'SUPER_ADMIN' || data.user.role === 'GYM_OWNER'
+        ? 'ALL'
+        : data.user.branchId || 'ALL'
     );
     await loadBranches();
     return data.user;
@@ -96,9 +108,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const hasPermission = (perm: string) => {
-    if (!user) return false;
+    if (!user?.role) return false;
     if (user.role === 'SUPER_ADMIN') return true;
-    return user.permissions.includes(perm);
+    return Array.isArray(user.permissions) && user.permissions.includes(perm);
   };
 
   return (

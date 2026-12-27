@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Dumbbell, Lock, Mail, Loader2, ShieldCheck, ArrowRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -14,6 +14,7 @@ export function LoginPage() {
   const { login } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [email, setEmail] = useState('admin@ironpulse.in');
   const [password, setPassword] = useState('Admin@123');
   const [loading, setLoading] = useState(false);
@@ -24,7 +25,12 @@ export function LoginPage() {
     try {
       const u = await login(email, password);
       toast(`Welcome back, ${u.fullName}!`, 'success');
-      navigate(u.role === 'MEMBER' ? '/portal' : '/');
+      const next = searchParams.get('next');
+      if (next && next.startsWith('/') && !next.startsWith('//')) {
+        navigate(next, { replace: true });
+      } else {
+        navigate(u.role === 'MEMBER' ? '/portal' : '/');
+      }
     } catch (err: any) {
       toast(err.message || 'Login failed', 'error');
     } finally {
@@ -53,7 +59,7 @@ export function LoginPage() {
 
         <div className="relative z-10 space-y-6 max-w-lg">
           <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-500/15 border border-red-500/30 text-red-400 text-xs font-semibold">
-            <ShieldCheck className="w-3.5 h-3.5" /> Multi-Branch • RBAC • GST Ready • QR Check-In
+            <ShieldCheck className="w-3.5 h-3.5" /> RBAC Access Control • Live QR Check-In
           </span>
           <h1 className="text-4xl font-extrabold leading-tight tracking-tight">
             Power every rep, renewal, and rupee from one command center.

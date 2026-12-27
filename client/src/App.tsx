@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
@@ -18,8 +18,12 @@ import { MemberPortalPage } from './pages/MemberPortalPage';
 
 function Protected({ children, perm }: { children: React.ReactNode; perm?: string }) {
   const { user, loading, hasPermission } = useAuth();
+  const location = useLocation();
   if (loading) return <LoadingState text="Initializing IronPulse ERP..." />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) {
+    const next = encodeURIComponent(location.pathname + location.search);
+    return <Navigate to={`/login?next=${next}`} replace />;
+  }
   if (perm && !hasPermission(perm)) {
     return (
       <AppShell>

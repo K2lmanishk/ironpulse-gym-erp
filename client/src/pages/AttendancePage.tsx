@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { QrCode, LogOut, UserCheck, ShieldAlert, Clock, Loader2 } from 'lucide-react';
+import { QrCode, LogOut, UserCheck, ShieldAlert, Clock, Loader2, RefreshCw, Maximize2, Printer, Copy } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { Badge, LoadingState, PageHeader, StatCard, Tabs } from '../components/ui';
+import { Badge, LoadingState, Modal, PageHeader, StatCard, Tabs } from '../components/ui';
 import { formatDateTime } from '../utils/format';
 
 export function AttendancePage() {
-  const { activeBranchId } = useAuth();
+  const { hasPermission } = useAuth();
   const { toast } = useToast();
   const [scope, setScope] = useState('today');
   const [data, setData] = useState<any>(null);
@@ -18,22 +18,53 @@ export function AttendancePage() {
   const [method, setMethod] = useState('QR');
   const [submitting, setSubmitting] = useState(false);
   const [members, setMembers] = useState<any[]>([]);
+  const [deskQr, setDeskQr] = useState<{ token: string; updatedAt?: string } | null>(null);
+  const [rotating, setRotating] = useState(false);
+  const [showPoster, setShowPoster] = useState(false);
 
   const load = async () => {
     setLoading(true);
     try {
-      const [att, mem] = await Promise.all([
-        api(`/api/attendance?scope=${scope}&branchId=${activeBranchId}`),
-        api(`/api/members?limit=200&branchId=${activeBranchId}`),
+      const [att, mem, dq] = await Promise.all([
+        api(`/api/attendance?scope=${scope}`),
+        api(`/api/members?limit=200`),
+        api(`/api/attendance/desk-qr`).catch(() => null),
       ]);
       setData(att);
       setMembers(mem.items || []);
+      if (dq?.token) setDeskQr(dq);
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => { load(); }, [scope, activeBranchId]);
+  useEffect(() => { load(); }, [scope]);
+
+  const deskQrUrl = deskQr?.token
+    ? `${window.location.origin}/portal?desk=${encodeURIComponent(deskQr.token)}`
+    : `${window.location.origin}/portal`;
+
+  const rotateDeskQr = async () => {
+    setRotating(true);
+    try {
+      const res = await api<any>('/api/attendance/desk-qr/rotate', { method: 'POST' });
+      setDeskQr({ token: res.token, updatedAt: res.updatedAt });
+      toast(res.message || 'Desk QR rotated!', 'success');
+    } catch (err: any) {
+      toast(err.message, 'error');
+    } finally {
+      setRotating(false);
+    }
+  };
+
+  const copyDeskLink = async () => {
+    try {
+      await navigator.clipboard.writeText(deskQrUrl);
+      toast('Desk QR link copied!', 'success');
+    } catch {
+      toast('Could not copy link.', 'error');
+    }
+  };
 
   const handleCheckIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,7 +102,7 @@ export function AttendancePage() {
     <div className="space-y-5">
       <PageHeader
         title="Attendance & QR Access Control"
-        subtitle="Scan member QR token or enter Member ID — prevents duplicates & blocks expired/frozen memberships automatically."
+        subtitle="Members scan the Gym Desk QR with their phone to Check In / Check Out, or scan a Member Pass below."
       />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -81,12 +112,16 @@ export function AttendancePage() {
         <StatCard title="Late-Hour Visits (MTD)" value={data?.stats.lateCount ?? 0} subtitle="After 9:00 PM" icon={Clock} accent="amber" />
       </div>
 
-      {/* Live Scanner Bar + Gym Owner QR Code */}
+      {/* Live Scanner Bar + Gym Desk QR Code */}
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
-        <div className="lg:col-span-3 card p-5 border-red-500/30 bg-gradient-to-r from-red-950/20 to-transparent flex flex-col justify-center">
+        <div className="lg:col-span-3 card p-5 border-red-500/30 bg-gradient-to-r from-red-950/20 to-transparent flex flex-col justify-center gap-3">
+          <div>
+            <h3 className="text-sm font-bold">Reception Desk Manual / Member Pass Check-In</h3>
+            <p className="text-xs text-zinc-400">Scan a member&apos;s personal QR pass or pick a Member ID to toggle Check-In / Check-Out.</p>
+          </div>
           <form onSubmit={handleCheckIn} className="flex flex-col md:flex-row gap-3 items-stretch md:items-end">
             <div className="flex-1">
-              <label className="label">Scan QR Token / Enter Member Code or Phone</label>
+              <label className="label">Scan Member QR Token / Enter Code or Phone</label>
               <input
                 list="member-codes"
                 value={identifier}
@@ -116,17 +151,29 @@ export function AttendancePage() {
           </form>
         </div>
 
-        <div className="card p-4 flex flex-col items-center justify-center text-center gap-2 border-red-500/20">
-          <div className="bg-white p-2 rounded-xl">
-            <QRCodeSVG
-              value={`${window.location.origin}/attendance`}
-              size={92}
-              level="M"
-            />
+        <div className="card p-4 flex flex-col items-center justify-center text-center gap-2.5 border-red-500/30">
+          <div className="bg-white p-2.5 rounded-xl shadow">
+            <QRCodeSVG value={deskQrUrl} size={110} level="M" />
           </div>
           <div>
-            <p className="text-xs font-bold">Gym Desk QR</p>
-            <p className="text-[10px] text-zinc-400">Scan for Check-In / Check-Out</p>
+            <p className="text-xs font-bold">Gym Desk QR (For Members)</p>
+            <p className="text-[10px] text-zinc-400">Scan to auto Check-In / Check-Out</p>
+            {deskQr?.token && (
+              <p className="text-[10px] font-mono text-red-400 mt-0.5">{deskQr.token}</p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
+            <button type="button" onClick={() => setShowPoster(true)} className="btn-secondary !py-1 !px-2 !text-[10px]">
+              <Maximize2 className="w-3 h-3" /> Display
+            </button>
+            <button type="button" onClick={copyDeskLink} className="btn-secondary !py-1 !px-2 !text-[10px]">
+              <Copy className="w-3 h-3" /> Link
+            </button>
+            {hasPermission('attendance.write') && (
+              <button type="button" onClick={rotateDeskQr} disabled={rotating} className="btn-ghost !py-1 !px-2 !text-[10px]" title="Regenerate QR Token">
+                <RefreshCw className={`w-3 h-3 ${rotating ? 'animate-spin' : ''}`} /> Rotate
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -188,6 +235,25 @@ export function AttendancePage() {
           </div>
         </div>
       </div>
+
+      {/* Printable / Enlarged Desk QR Stand Modal */}
+      <Modal open={showPoster} onClose={() => setShowPoster(false)} title="Gym Desk QR Stand" size="sm">
+        <div className="flex flex-col items-center text-center space-y-4 py-4">
+          <div>
+            <p className="text-xl font-black tracking-tight">IRON<span className="text-red-500">PULSE</span></p>
+            <p className="text-xs text-zinc-400 mt-1">Scan with your phone camera to Check In or Check Out</p>
+          </div>
+          <div className="bg-white p-5 rounded-3xl shadow-xl">
+            <QRCodeSVG value={deskQrUrl} size={230} level="H" />
+          </div>
+          {deskQr?.token && (
+            <p className="text-xs font-mono text-zinc-400">Desk Code: <strong className="text-red-400">{deskQr.token}</strong></p>
+          )}
+          <button type="button" onClick={() => window.print()} className="no-print btn-primary w-full">
+            <Printer className="w-4 h-4" /> Print Desk Stand QR
+          </button>
+        </div>
+      </Modal>
     </div>
   );
 }
