@@ -1,7 +1,9 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { prisma } from '../config/prisma';
 import { authenticate, requirePermission } from '../middleware/auth';
-import { asyncHandler } from '../middleware/errorHandler';
+import { validate } from '../middleware/validate';
+import { asyncHandler, AppError } from '../middleware/errorHandler';
 import { addDays, endOfDay, endOfMonth, startOfDay, startOfMonth } from '../utils/helpers';
 
 const router = Router();
@@ -198,6 +200,69 @@ router.get(
       recentTransactions,
       upcomingExpirations,
     });
+  })
+);
+
+const planSchema = z.object({
+  name: z.string().min(2),
+  durationDays: z.coerce.number().int().min(1),
+  price: z.coerce.number().min(0),
+  description: z.string().optional().nullable(),
+  isActive: z.boolean().optional(),
+});
+
+router.get(
+  '/plans',
+  authenticate,
+  requirePermission('dashboard.read'),
+  asyncHandler(async (_req, res) => {
+    const plans = await prisma.membershipPlan.findMany({
+      orderBy: [{ isActive: 'desc' }, { price: 'asc' }],
+    });
+    res.json(plans);
+  })
+);
+
+router.post(
+  '/plans',
+  authenticate,
+  requirePermission('members.write'),
+  validate(planSchema),
+  asyncHandler(async (req, res) => {
+    const code = `PLAN-${req.body.name.toUpperCase().replace(/[^A-Z0-9]+/g, '-').slice(0, 12)}-${Date.now().toString().slice(-4)}`;
+    const plan = await prisma.membershipPlan.create({
+      data: {
+        code,
+        name: req.body.name.trim(),
+        durationDays: req.body.durationDays,
+        price: req.body.price,
+        description: req.body.description || null,
+        isActive: req.body.isActive ?? true,
+      },
+    });
+    res.status(201).json(plan);
+  })
+);
+
+router.put(
+  '/plans/:id',
+  authenticate,
+  requirePermission('members.write'),
+  validate(planSchema.partial()),
+  asyncHandler(async (req, res) => {
+    const existing = await prisma.membershipPlan.findUnique({ where: { id: req.params.id } });
+    if (!existing) throw new AppError('Subscription plan not found.', 404);
+    const updated = await prisma.membershipPlan.update({
+      where: { id: req.params.id },
+      data: {
+        ...(req.body.name !== undefined ? { name: req.body.name.trim() } : {}),
+        ...(req.body.durationDays !== undefined ? { durationDays: req.body.durationDays } : {}),
+        ...(req.body.price !== undefined ? { price: req.body.price } : {}),
+        ...(req.body.description !== undefined ? { description: req.body.description || null } : {}),
+        ...(req.body.isActive !== undefined ? { isActive: req.body.isActive } : {}),
+      },
+    });
+    res.json(updated);
   })
 );
 

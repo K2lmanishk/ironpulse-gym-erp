@@ -4,19 +4,16 @@ import {
   Users,
   UserCheck,
   UserX,
-  AlertTriangle,
-  UserPlus,
   QrCode,
   Activity,
   IndianRupee,
   Clock,
   TrendingDown,
-  TrendingUp,
   RefreshCw,
-  Wrench,
-  Package,
-  CalendarDays,
   Star,
+  Plus,
+  Pencil,
+  CreditCard,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -35,24 +32,80 @@ import {
 } from 'recharts';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { Badge, LoadingState, PageHeader, StatCard } from '../components/ui';
+import { useToast } from '../context/ToastContext';
+import { Badge, LoadingState, Modal, PageHeader, StatCard } from '../components/ui';
 import { daysUntil, formatDate, formatINR } from '../utils/format';
 
 const PIE_COLORS = ['#ef4444', '#f97316', '#eab308', '#10b981', '#0ea5e9', '#a855f7'];
 
 export function DashboardPage() {
   const { activeBranchId, hasPermission } = useAuth();
+  const { toast } = useToast();
   const navigate = useNavigate();
   const [data, setData] = useState<any>(null);
+  const [plans, setPlans] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showPlanModal, setShowPlanModal] = useState(false);
+  const [editingPlan, setEditingPlan] = useState<any>(null);
+  const [savingPlan, setSavingPlan] = useState(false);
+  const [planForm, setPlanForm] = useState({ name: '', durationDays: '30', price: '', description: '', isActive: true });
 
   const load = async () => {
     setLoading(true);
     try {
-      const res = await api(`/api/dashboard/summary?branchId=${activeBranchId}`);
+      const [res, planList] = await Promise.all([
+        api(`/api/dashboard/summary?branchId=${activeBranchId}`),
+        api<any[]>('/api/dashboard/plans').catch(() => []),
+      ]);
       setData(res);
+      setPlans(planList || []);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const openAddPlan = () => {
+    setEditingPlan(null);
+    setPlanForm({ name: '', durationDays: '30', price: '', description: '', isActive: true });
+    setShowPlanModal(true);
+  };
+
+  const openEditPlan = (plan: any) => {
+    setEditingPlan(plan);
+    setPlanForm({
+      name: plan.name || '',
+      durationDays: String(plan.durationDays ?? 30),
+      price: String(plan.price ?? 0),
+      description: plan.description || '',
+      isActive: plan.isActive !== false,
+    });
+    setShowPlanModal(true);
+  };
+
+  const savePlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPlan(true);
+    try {
+      const payload = {
+        name: planForm.name,
+        durationDays: Number(planForm.durationDays),
+        price: Number(planForm.price),
+        description: planForm.description || null,
+        isActive: planForm.isActive,
+      };
+      if (editingPlan) {
+        await api(`/api/dashboard/plans/${editingPlan.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+        toast('Subscription plan updated!', 'success');
+      } else {
+        await api('/api/dashboard/plans', { method: 'POST', body: JSON.stringify(payload) });
+        toast('Subscription plan added!', 'success');
+      }
+      setShowPlanModal(false);
+      load();
+    } catch (err: any) {
+      toast(err.message, 'error');
+    } finally {
+      setSavingPlan(false);
     }
   };
 
@@ -97,39 +150,59 @@ export function DashboardPage() {
       </div>
 
       {/* Row 2: Financials */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatCard title="Monthly Revenue" value={formatINR(kpis.monthlyRevenue)} subtitle="Memberships + PT + Retail" icon={IndianRupee} accent="emerald" />
         <StatCard title="Pending Payments" value={formatINR(kpis.pendingPayments)} subtitle="Installments & dues" icon={Clock} accent="amber" />
         <StatCard title="Monthly Expenses" value={formatINR(kpis.monthlyExpenses)} subtitle="Rent, utilities, ops & payroll" icon={TrendingDown} accent="red" />
-        <StatCard
-          title="Net Profit (MTD)"
-          value={formatINR(kpis.netProfit)}
-          subtitle={kpis.netProfit >= 0 ? 'Operating surplus' : 'Operating deficit'}
-          icon={TrendingUp}
-          accent={kpis.netProfit >= 0 ? 'emerald' : 'red'}
-        />
       </div>
 
-      {/* Actionable Operational Alerts Bar */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {[
-          { label: 'Low Stock Alerts', value: kpis.lowStockCount, icon: Package, to: '/notifications', color: 'text-amber-500' },
-          { label: 'Equipment Attention', value: kpis.dueMaintenanceCount, icon: Wrench, to: '/notifications', color: 'text-red-500' },
-          { label: 'Pending Leave Req.', value: kpis.pendingLeavesCount, icon: CalendarDays, to: '/notifications', color: 'text-sky-500' },
-          { label: 'Open Feedback', value: kpis.openFeedbackCount, icon: AlertTriangle, to: '/notifications', color: 'text-purple-500' },
-        ].map((item) => (
-          <button
-            key={item.label}
-            onClick={() => navigate(item.to)}
-            className="card px-4 py-3 flex items-center justify-between hover:border-red-500/40 transition text-left"
-          >
-            <div className="flex items-center gap-2.5">
-              <item.icon className={`w-4 h-4 ${item.color}`} />
-              <span className="text-xs font-medium text-slate-600 dark:text-zinc-300">{item.label}</span>
-            </div>
-            <span className={`text-sm font-bold ${item.value > 0 ? item.color : 'text-zinc-500'}`}>{item.value}</span>
-          </button>
-        ))}
+      {/* Gym Subscription Plans */}
+      <div className="card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 className="font-bold text-base flex items-center gap-2">
+              <CreditCard className="w-4 h-4 text-red-500" /> Gym Subscription Plans
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-zinc-400">Create, edit pricing, duration, and status of membership plans</p>
+          </div>
+          {hasPermission('members.write') && (
+            <button onClick={openAddPlan} className="btn-primary !py-1.5 !px-3 !text-xs">
+              <Plus className="w-3.5 h-3.5" /> Add Plan
+            </button>
+          )}
+        </div>
+        {plans.length === 0 ? (
+          <p className="text-xs text-zinc-500">No subscription plans configured yet.</p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {plans.map((plan) => (
+              <div
+                key={plan.id}
+                className="p-4 rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/60 flex flex-col justify-between gap-3"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-bold text-sm truncate">{plan.name}</p>
+                    <Badge label={plan.isActive ? 'ACTIVE' : 'INACTIVE'} className="!text-[9px] shrink-0" />
+                  </div>
+                  <p className="text-2xl font-extrabold text-red-500 mt-1">{formatINR(plan.price)}</p>
+                  <p className="text-xs text-zinc-400 mt-0.5">{plan.durationDays} days</p>
+                  {plan.description && (
+                    <p className="text-[11px] text-zinc-500 mt-1 line-clamp-2">{plan.description}</p>
+                  )}
+                </div>
+                {hasPermission('members.write') && (
+                  <button
+                    onClick={() => openEditPlan(plan)}
+                    className="btn-secondary !py-1 !px-2.5 !text-xs w-full"
+                  >
+                    <Pencil className="w-3 h-3" /> Edit Plan
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Charts Row 1 */}
@@ -308,6 +381,46 @@ export function DashboardPage() {
           </div>
         </div>
       </div>
+
+      <Modal
+        open={showPlanModal}
+        onClose={() => setShowPlanModal(false)}
+        title={editingPlan ? 'Edit Subscription Plan' : 'Add Subscription Plan'}
+        size="sm"
+      >
+        <form onSubmit={savePlan} className="space-y-3">
+          <div>
+            <label className="label">Plan Name *</label>
+            <input required className="input" placeholder="e.g. Quarterly Pro" value={planForm.name} onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label">Duration (Days) *</label>
+              <input type="number" min="1" required className="input" value={planForm.durationDays} onChange={(e) => setPlanForm({ ...planForm, durationDays: e.target.value })} />
+            </div>
+            <div>
+              <label className="label">Price (₹) *</label>
+              <input type="number" min="0" step="0.01" required className="input" value={planForm.price} onChange={(e) => setPlanForm({ ...planForm, price: e.target.value })} />
+            </div>
+          </div>
+          <div>
+            <label className="label">Description (Optional)</label>
+            <input className="input" placeholder="Short summary of what's included" value={planForm.description} onChange={(e) => setPlanForm({ ...planForm, description: e.target.value })} />
+          </div>
+          <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer pt-1">
+            <input
+              type="checkbox"
+              className="w-4 h-4 accent-red-600"
+              checked={planForm.isActive}
+              onChange={(e) => setPlanForm({ ...planForm, isActive: e.target.checked })}
+            />
+            Active (available for members)
+          </label>
+          <button type="submit" disabled={savingPlan} className="btn-primary w-full">
+            {savingPlan ? 'Saving...' : editingPlan ? 'Save Changes' : 'Create Plan'}
+          </button>
+        </form>
+      </Modal>
     </div>
   );
 }
