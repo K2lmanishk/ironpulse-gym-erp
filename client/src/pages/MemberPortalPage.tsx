@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
+import jsQR from 'jsqr';
 import {
   Camera,
   CheckCircle2,
   Gift,
+  Image as ImageIcon,
   Loader2,
   LogIn,
   LogOut,
@@ -34,8 +36,10 @@ export function MemberPortalPage() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
+  const scanBusyRef = useRef<boolean>(false);
   const handledDeskRef = useRef<string | null>(null);
 
   const [showFeedback, setShowFeedback] = useState(false);
@@ -106,38 +110,119 @@ export function MemberPortalPage() {
 
   const startCameraScan = async () => {
     setCameraError(null);
-    const hasDetector = typeof (window as any).BarcodeDetector === 'function';
-    if (!navigator.mediaDevices?.getUserMedia || !hasDetector) {
-      setCameraError('Live in-app camera QR scanning is not supported on this browser. Point your phone camera app at the Gym Desk QR, or paste the Desk Code below.');
+    scanBusyRef.current = false;
+    if (!window.isSecureContext) {
+      setCameraError('Camera access requires HTTPS. Please open the app over https:// or use "Scan from Photo" below.');
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError('Camera API is unavailable in this browser. Use "Scan from Photo" or paste the Desk Code below.');
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        });
+      } catch {
+        // Fallback for laptops/desktops without a rear-facing camera constraint
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
       streamRef.current = stream;
       setCameraActive(true);
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
+    } catch (err: any) {
+      const name = err?.name || '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        setCameraError('Camera permission denied. Allow camera access in your browser address bar settings, then tap Start Camera again.');
+      } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        setCameraError('No camera detected on this device. Use "Scan from Photo" or paste the Desk Code below.');
+      } else {
+        setCameraError('Could not start camera. Close other apps using the camera or use "Scan from Photo" below.');
       }
-      const detector = new (window as any).BarcodeDetector({ formats: ['qr_code'] });
-      const tick = async () => {
-        if (!videoRef.current || !streamRef.current) return;
-        try {
-          const codes = await detector.detect(videoRef.current);
-          if (codes?.length > 0 && codes[0].rawValue) {
+    }
+  };
+
+  // Attach stream to <video> and run cross-browser jsQR frame loop once mounted
+  useEffect(() => {
+    if (!cameraActive || !streamRef.current) return;
+    const video = videoRef.current;
+    if (!video) return;
+
+    let cancelled = false;
+    video.srcObject = streamRef.current;
+    video.setAttribute('playsinline', 'true');
+    video.play().catch(() => {});
+
+    const scanFrame = () => {
+      if (cancelled || !streamRef.current || !videoRef.current) return;
+      const v = videoRef.current;
+      if (v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0 && !scanBusyRef.current) {
+        const canvas = canvasRef.current || document.createElement('canvas');
+        canvasRef.current = canvas;
+        canvas.width = v.videoWidth;
+        canvas.height = v.videoHeight;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (ctx) {
+          ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const code = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: 'attemptBoth' });
+          if (code?.data) {
+            scanBusyRef.current = true;
             stopCamera();
-            await performDeskScan(codes[0].rawValue);
+            performDeskScan(code.data);
             return;
           }
-        } catch {
-          // ignore frame detection error
         }
-        rafRef.current = requestAnimationFrame(tick);
-      };
-      rafRef.current = requestAnimationFrame(tick);
-    } catch {
-      setCameraError('Camera access denied. Allow camera permission or paste the Desk Code below.');
-    }
+      }
+      rafRef.current = requestAnimationFrame(scanFrame);
+    };
+    rafRef.current = requestAnimationFrame(scanFrame);
+
+    return () => {
+      cancelled = true;
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [cameraActive]);
+
+  const handleImageScan = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setCameraError(null);
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, 1400 / Math.max(img.width, img.height));
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas unavailable');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: 'attemptBoth' });
+        if (code?.data) {
+          performDeskScan(code.data);
+        } else {
+          setCameraError('No QR code found in that image. Try a clearer, well-lit photo of the Gym Desk QR.');
+        }
+      } catch {
+        setCameraError('Could not read the selected image.');
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      setCameraError('Could not load the selected image.');
+    };
+    img.src = url;
   };
 
   const openScannerModal = () => {
@@ -354,13 +439,25 @@ export function MemberPortalPage() {
 
           {cameraActive ? (
             <div className="space-y-2">
-              <video ref={videoRef} className="w-full rounded-xl bg-black aspect-video object-cover" playsInline muted />
+              <div className="relative rounded-xl overflow-hidden bg-black aspect-video">
+                <video ref={videoRef} className="w-full h-full object-cover" playsInline muted autoPlay />
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <div className="w-44 h-44 rounded-2xl border-2 border-red-500/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+                </div>
+              </div>
+              <p className="text-[11px] text-center text-zinc-400">Align the Gym Desk QR inside the red frame</p>
               <button type="button" onClick={stopCamera} className="btn-secondary w-full !text-xs">Stop Camera</button>
             </div>
           ) : (
-            <button type="button" onClick={startCameraScan} className="btn-primary w-full">
-              <Camera className="w-4 h-4" /> Start Camera QR Scanner
-            </button>
+            <div className="space-y-2">
+              <button type="button" onClick={startCameraScan} className="btn-primary w-full">
+                <Camera className="w-4 h-4" /> Start Camera QR Scanner
+              </button>
+              <label className="btn-secondary w-full cursor-pointer !text-xs">
+                <ImageIcon className="w-4 h-4" /> Scan from Phone Camera / Photo
+                <input type="file" accept="image/*" capture="environment" hidden onChange={handleImageScan} />
+              </label>
+            </div>
           )}
 
           {cameraError && (

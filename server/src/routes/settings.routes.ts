@@ -6,6 +6,7 @@ import { validate } from '../middleware/validate';
 import { asyncHandler } from '../middleware/errorHandler';
 import { hashPassword } from '../utils/auth';
 import { logAudit } from '../middleware/audit';
+import { ACTIVE_PERMISSION_CODES } from '../config/permissions';
 
 const router = Router();
 
@@ -19,10 +20,19 @@ router.get(
       prisma.systemSetting.findMany({ orderBy: [{ group: 'asc' }, { key: 'asc' }] }),
       prisma.role.findMany({
         where: { name: { in: allowedRoles } },
-        include: { permissions: { include: { permission: true } }, _count: { select: { users: true } } },
+        include: {
+          permissions: {
+            where: { permission: { code: { in: ACTIVE_PERMISSION_CODES } } },
+            include: { permission: true },
+          },
+          _count: { select: { users: true } },
+        },
         orderBy: { name: 'asc' },
       }),
-      prisma.permission.findMany({ orderBy: [{ module: 'asc' }, { code: 'asc' }] }),
+      prisma.permission.findMany({
+        where: { code: { in: ACTIVE_PERMISSION_CODES } },
+        orderBy: [{ module: 'asc' }, { code: 'asc' }],
+      }),
       prisma.user.findMany({
         where: { deletedAt: null },
         include: { role: { select: { name: true, displayName: true } } },
