@@ -18,12 +18,15 @@ import {
 } from 'lucide-react';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
 import { api } from '../api/client';
+import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { Badge, LoadingState, Modal } from '../components/ui';
 import { formatDate, formatDateTime, formatINR } from '../utils/format';
 
 export function MemberPortalPage() {
+  const { theme } = useTheme();
   const { toast } = useToast();
+  const isDark = theme === 'dark';
   const [searchParams, setSearchParams] = useSearchParams();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -297,7 +300,9 @@ export function MemberPortalPage() {
       )}
 
       {/* Hero QR Pass */}
-      <div className="rounded-3xl p-6 bg-gradient-to-br from-[#16161c] via-[#1f0e11] to-[#09090b] border border-zinc-800 text-white flex flex-col md:flex-row items-center justify-between gap-6">
+      <div className="relative overflow-hidden rounded-3xl p-6 sm:p-7 bg-gradient-to-br from-[#0f1021] via-[#1c1018] to-[#09090d] border border-white/10 text-white shadow-2xl flex flex-col md:flex-row items-center justify-between gap-6">
+        <div className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-red-500/15 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-indigo-500/15 blur-3xl" />
         <div className="space-y-2 text-center md:text-left">
           <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
             <Badge label={member.status} />
@@ -338,27 +343,27 @@ export function MemberPortalPage() {
 
       {/* Attendance Summary Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="card p-4">
-          <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Total Attendance</p>
-          <p className="text-3xl font-black text-emerald-400 mt-1">{totalVisits}</p>
-          <p className="text-[11px] text-zinc-500 mt-0.5">All-time visits</p>
+        <div className="card-interactive p-4">
+          <p className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-zinc-400 font-semibold">Total Attendance</p>
+          <p className="text-3xl font-black text-emerald-500 dark:text-emerald-400 mt-1">{totalVisits}</p>
+          <p className="text-[11px] text-slate-500 dark:text-zinc-500 mt-0.5">All-time visits</p>
         </div>
-        <div className="card p-4">
-          <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">This Month</p>
-          <p className="text-3xl font-black text-sky-400 mt-1">{thisMonthVisits}</p>
-          <p className="text-[11px] text-zinc-500 mt-0.5">Visits this month</p>
+        <div className="card-interactive p-4">
+          <p className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-zinc-400 font-semibold">This Month</p>
+          <p className="text-3xl font-black text-sky-500 dark:text-sky-400 mt-1">{thisMonthVisits}</p>
+          <p className="text-[11px] text-slate-500 dark:text-zinc-500 mt-0.5">Visits this month</p>
         </div>
-        <div className="card p-4">
-          <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Workout Time</p>
-          <p className="text-3xl font-black text-amber-400 mt-1">{totalHoursLabel}</p>
-          <p className="text-[11px] text-zinc-500 mt-0.5">Total logged duration</p>
+        <div className="card-interactive p-4">
+          <p className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-zinc-400 font-semibold">Workout Time</p>
+          <p className="text-3xl font-black text-amber-500 dark:text-amber-400 mt-1">{totalHoursLabel}</p>
+          <p className="text-[11px] text-slate-500 dark:text-zinc-500 mt-0.5">Total logged duration</p>
         </div>
-        <div className="card p-4">
-          <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Last Check-In</p>
-          <p className="text-sm font-bold text-white mt-2">
+        <div className="card-interactive p-4">
+          <p className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-zinc-400 font-semibold">Last Check-In</p>
+          <p className="text-sm font-bold text-slate-900 dark:text-white mt-2">
             {attendanceStats?.lastVisitAt ? formatDate(attendanceStats.lastVisitAt) : 'No visits yet'}
           </p>
-          <p className="text-[11px] text-zinc-500 mt-0.5">
+          <p className="text-[11px] text-slate-500 dark:text-zinc-500 mt-0.5">
             {activeCheckIn ? 'Currently inside' : 'Ready to check in'}
           </p>
         </div>
@@ -369,18 +374,18 @@ export function MemberPortalPage() {
         <div className="card p-5 lg:col-span-2">
           <h3 className="font-bold mb-3">Gym Announcements</h3>
           <div className="space-y-2.5 text-xs">
-            {announcements.length === 0 ? <p className="text-zinc-500">No announcements.</p> : announcements.map((a: any) => (
-              <div key={a.id} className="p-3 rounded-xl bg-zinc-900 border border-zinc-800">
-                <p className="font-bold text-red-400">{a.title}</p>
-                <p className="text-zinc-300 mt-0.5">{a.message}</p>
+            {announcements.length === 0 ? <p className="text-slate-500 dark:text-zinc-500">No announcements.</p> : announcements.map((a: any) => (
+              <div key={a.id} className="p-3 rounded-xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800">
+                <p className="font-bold text-red-500 dark:text-red-400">{a.title}</p>
+                <p className="text-slate-600 dark:text-zinc-300 mt-0.5">{a.message}</p>
               </div>
             ))}
           </div>
         </div>
         <div className="card p-5 bg-gradient-to-br from-amber-500/10 to-transparent border-amber-500/30">
-          <h3 className="font-bold flex items-center gap-2"><Gift className="w-4 h-4 text-amber-400" /> Refer & Earn</h3>
-          <p className="text-3xl font-black text-amber-400 mt-2">{member.rewardPoints ?? 0} <span className="text-xs font-medium text-zinc-400">pts</span></p>
-          <p className="text-xs text-zinc-400 mt-1">Share code <strong className="font-mono text-white">{member.referralCode || '—'}</strong> to earn 250 pts per signup!</p>
+          <h3 className="font-bold flex items-center gap-2"><Gift className="w-4 h-4 text-amber-500 dark:text-amber-400" /> Refer & Earn</h3>
+          <p className="text-3xl font-black text-amber-500 dark:text-amber-400 mt-2">{member.rewardPoints ?? 0} <span className="text-xs font-medium text-slate-500 dark:text-zinc-400">pts</span></p>
+          <p className="text-xs text-slate-600 dark:text-zinc-400 mt-1">Share code <strong className="font-mono text-slate-900 dark:text-white">{member.referralCode || '—'}</strong> to earn 250 pts per signup!</p>
         </div>
       </div>
 
@@ -390,15 +395,15 @@ export function MemberPortalPage() {
           <h3 className="font-bold mb-3">My Recent Attendance</h3>
           <div className="space-y-2 text-xs">
             {(member.attendance || []).length === 0 ? (
-              <p className="text-zinc-500">No check-ins yet. Scan the Gym Desk QR at the front desk to check in!</p>
+              <p className="text-slate-500 dark:text-zinc-500">No check-ins yet. Scan the Gym Desk QR at the front desk to check in!</p>
             ) : (
               (member.attendance || []).slice(0, 8).map((a: any) => (
-                <div key={a.id} className="flex justify-between items-center p-2.5 rounded-xl bg-zinc-900/70">
+                <div key={a.id} className="flex justify-between items-center p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-900/70 border border-slate-200/70 dark:border-zinc-800/60">
                   <div>
-                    <p className="font-medium text-zinc-200">{formatDateTime(a.checkInTime)}</p>
-                    <p className="text-[11px] text-zinc-500">{a.method} • {a.status}</p>
+                    <p className="font-medium text-slate-800 dark:text-zinc-200">{formatDateTime(a.checkInTime)}</p>
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-500">{a.method} • {a.status}</p>
                   </div>
-                  <span className={a.durationMins ? 'text-zinc-300' : 'text-emerald-400 font-semibold'}>
+                  <span className={a.durationMins ? 'text-slate-600 dark:text-zinc-300' : 'text-emerald-600 dark:text-emerald-400 font-semibold'}>
                     {a.durationMins ? `${a.durationMins} min` : a.status === 'ALLOWED' ? 'Active' : 'Denied'}
                   </span>
                 </div>
@@ -411,12 +416,12 @@ export function MemberPortalPage() {
           <h3 className="font-bold mb-3">My Payments</h3>
           <div className="space-y-2 text-xs">
             {(member.payments || []).length === 0 ? (
-              <p className="text-zinc-500">No payment receipts yet.</p>
+              <p className="text-slate-500 dark:text-zinc-500">No payment receipts yet.</p>
             ) : (
               (member.payments || []).slice(0, 8).map((p: any) => (
-                <div key={p.id} className="flex justify-between p-2.5 rounded-xl bg-zinc-900">
+                <div key={p.id} className="flex justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-900 border border-slate-200/70 dark:border-zinc-800/60">
                   <span>{p.receiptNumber} • {formatDate(p.paidAt)}</span>
-                  <span className="font-bold text-emerald-400">{formatINR(p.amount)}</span>
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400">{formatINR(p.amount)}</span>
                 </div>
               ))
             )}
@@ -430,11 +435,11 @@ export function MemberPortalPage() {
           <h3 className="font-bold flex items-center gap-2 mb-3"><Utensils className="w-4 h-4 text-emerald-500" /> My Diet Plan</h3>
           <div className="space-y-2 text-xs">
             <p className="font-semibold text-sm">{diet.title} — {diet.targetCalories} kcal</p>
-            <p className="text-zinc-400">P: {diet.proteinGrams}g • C: {diet.carbsGrams}g • F: {diet.fatGrams}g • Water: {diet.waterLiters}L</p>
+            <p className="text-slate-500 dark:text-zinc-400">P: {diet.proteinGrams}g • C: {diet.carbsGrams}g • F: {diet.fatGrams}g • Water: {diet.waterLiters}L</p>
             {(diet.details || []).map((m: any) => (
-              <div key={m.id} className="flex justify-between p-2.5 rounded-xl bg-zinc-900">
-                <span><strong className="text-emerald-400">{m.mealType}</strong> {m.foodName}</span>
-                <span className="text-zinc-400">{m.calories} kcal</span>
+              <div key={m.id} className="flex justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-900 border border-slate-200/70 dark:border-zinc-800/60">
+                <span><strong className="text-emerald-600 dark:text-emerald-400">{m.mealType}</strong> {m.foodName}</span>
+                <span className="text-slate-500 dark:text-zinc-400">{m.calories} kcal</span>
               </div>
             ))}
           </div>
@@ -448,10 +453,17 @@ export function MemberPortalPage() {
           <div className="h-60">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={member.measurements.map((m: any) => ({ ...m, d: formatDate(m.recordedAt) }))}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#27272a" opacity={0.35} />
-                <XAxis dataKey="d" stroke="#71717a" fontSize={11} />
-                <YAxis stroke="#71717a" fontSize={11} />
-                <Tooltip contentStyle={{ backgroundColor: '#131317', borderColor: '#27272a', borderRadius: 12 }} />
+                <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#27272a' : '#e2e8f0'} opacity={0.5} />
+                <XAxis dataKey="d" stroke={isDark ? '#71717a' : '#64748b'} fontSize={11} />
+                <YAxis stroke={isDark ? '#71717a' : '#64748b'} fontSize={11} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: isDark ? '#111117' : '#ffffff',
+                    borderColor: isDark ? '#27272a' : '#e2e8f0',
+                    borderRadius: 12,
+                    color: isDark ? '#f4f4f5' : '#0f172a',
+                  }}
+                />
                 <Line type="monotone" dataKey="weightKg" name="Weight (kg)" stroke="#ef4444" strokeWidth={2.5} />
                 <Line type="monotone" dataKey="bmi" name="BMI" stroke="#10b981" strokeWidth={2} />
               </LineChart>

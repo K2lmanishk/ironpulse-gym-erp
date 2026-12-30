@@ -30,31 +30,61 @@ export function StatCard({
   trend?: string;
 }) {
   const accentMap = {
-    red: 'bg-red-500/15 text-red-500 border-red-500/20',
-    emerald: 'bg-emerald-500/15 text-emerald-500 border-emerald-500/20',
-    amber: 'bg-amber-500/15 text-amber-500 border-amber-500/20',
-    sky: 'bg-sky-500/15 text-sky-500 border-sky-500/20',
-    purple: 'bg-purple-500/15 text-purple-500 border-purple-500/20',
-    zinc: 'bg-zinc-500/15 text-zinc-400 border-zinc-500/20',
-  };
+    red: {
+      icon: 'bg-red-500/15 text-red-500 border-red-500/25',
+      glow: 'from-red-500/10',
+      border: 'hover:border-red-500/35',
+    },
+    emerald: {
+      icon: 'bg-emerald-500/15 text-emerald-500 border-emerald-500/25',
+      glow: 'from-emerald-500/10',
+      border: 'hover:border-emerald-500/35',
+    },
+    amber: {
+      icon: 'bg-amber-500/15 text-amber-500 border-amber-500/25',
+      glow: 'from-amber-500/10',
+      border: 'hover:border-amber-500/35',
+    },
+    sky: {
+      icon: 'bg-sky-500/15 text-sky-500 border-sky-500/25',
+      glow: 'from-sky-500/10',
+      border: 'hover:border-sky-500/35',
+    },
+    purple: {
+      icon: 'bg-purple-500/15 text-purple-500 border-purple-500/25',
+      glow: 'from-purple-500/10',
+      border: 'hover:border-purple-500/35',
+    },
+    zinc: {
+      icon: 'bg-zinc-500/15 text-zinc-500 dark:text-zinc-400 border-zinc-500/25',
+      glow: 'from-zinc-500/10',
+      border: 'hover:border-zinc-500/35',
+    },
+  }[accent];
+
   return (
-    <div className="card p-5 hover:border-red-500/30 transition-colors">
-      <div className="flex items-start justify-between gap-3">
+    <div className={`card-interactive relative overflow-hidden p-5 group ${accentMap.border}`}>
+      <div
+        className={`pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-gradient-to-br ${accentMap.glow} to-transparent blur-2xl opacity-70 group-hover:opacity-100 transition-opacity`}
+      />
+      <div className="relative flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-zinc-400 truncate">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 truncate">
             {title}
           </p>
-          <p className="text-2xl font-bold mt-1.5 text-slate-900 dark:text-white tracking-tight truncate">
+          <p className="text-2xl font-extrabold mt-1.5 text-slate-900 dark:text-white tracking-tight truncate">
             {value}
           </p>
           {(subtitle || trend) && (
             <p className="text-xs mt-1.5 text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
               {trend && <span className="text-emerald-500 font-semibold">{trend}</span>}
-              <span>{subtitle}</span>
+              <span className="truncate">{subtitle}</span>
             </p>
           )}
         </div>
-        <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${accentMap[accent]}`}>
+        <div
+          className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${accentMap.icon}`}
+        >
           <Icon className="w-5 h-5" />
         </div>
       </div>
@@ -74,8 +104,12 @@ export function PageHeader({
   return (
     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{title}</h1>
-        {subtitle && <p className="text-sm text-slate-500 dark:text-zinc-400 mt-0.5">{subtitle}</p>}
+        <h1 className="text-2xl sm:text-[1.65rem] font-extrabold tracking-tight text-slate-900 dark:text-white">
+          {title}
+        </h1>
+        {subtitle && (
+          <p className="text-sm text-slate-500 dark:text-zinc-400 mt-1">{subtitle}</p>
+        )}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
     </div>
@@ -100,8 +134,8 @@ export function Modal({
   if (!open) return null;
   const maxW = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl' }[size];
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto">
-      <div className={`card w-full ${maxW} max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in`}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm overflow-y-auto">
+      <div className={`card w-full ${maxW} max-h-[90vh] flex flex-col overflow-hidden animate-modal-in`}>
         <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-slate-200 dark:border-zinc-800">
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">{title}</h2>
@@ -109,7 +143,7 @@ export function Modal({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-500 dark:text-zinc-400"
+            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-500 dark:text-zinc-400 transition"
           >
             <X className="w-5 h-5" />
           </button>
@@ -157,7 +191,7 @@ export function LoadingState({ text = 'Loading data...' }: { text?: string }) {
   return (
     <div className="flex flex-col items-center justify-center py-16 text-slate-500 dark:text-zinc-400 gap-3">
       <Loader2 className="w-7 h-7 animate-spin text-red-500" />
-      <p className="text-sm">{text}</p>
+      <p className="text-sm font-medium">{text}</p>
     </div>
   );
 }
@@ -181,14 +215,14 @@ export function Tabs({
   onChange: (id: string) => void;
 }) {
   return (
-    <div className="flex items-center gap-1 overflow-x-auto pb-2 mb-5 border-b border-slate-200 dark:border-zinc-800">
+    <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-5 border-b border-slate-200/80 dark:border-zinc-800/80">
       {tabs.map((t) => (
         <button
           key={t.id}
           onClick={() => onChange(t.id)}
-          className={`px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition flex items-center gap-2 ${
+          className={`px-3.5 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition-all duration-200 flex items-center gap-2 ${
             active === t.id
-              ? 'bg-red-600 text-white shadow-sm'
+              ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-sm'
               : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800/80'
           }`}
         >
@@ -196,7 +230,9 @@ export function Tabs({
           {t.count !== undefined && (
             <span
               className={`text-[11px] px-1.5 py-0.5 rounded-md ${
-                active === t.id ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-zinc-700 text-slate-700 dark:text-zinc-300'
+                active === t.id
+                  ? 'bg-white/20 text-white'
+                  : 'bg-slate-200 dark:bg-zinc-700 text-slate-700 dark:text-zinc-300'
               }`}
             >
               {t.count}

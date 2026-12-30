@@ -14,12 +14,47 @@
 @keyframes fadeInUp {
   from {
     opacity: 0;
-    transform: translateY(20px) scale(0.98);
+    transform: translateY(18px) scale(0.985);
   }
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
   }
+}
+
+@keyframes modalIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sheenSweep {
+  0% {
+    transform: translateX(-120%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-20deg);
+  }
+}
+
+@keyframes twinkle {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.2);
+  }
+}
+
+.animate-twinkle {
+  animation: twinkle 4s ease-in-out infinite;
 }
 
 .animate-float-slow {
@@ -31,11 +66,55 @@
 }
 
 .animate-fade-in-up {
-  animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeInUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+.animate-modal-in {
+  animation: modalIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Smooth Theme Switcher Transitions */
+html.theme-transition,
+html.theme-transition *,
+html.theme-transition *::before,
+html.theme-transition *::after {
+  transition:
+    background-color 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    fill 0.28s ease,
+    stroke 0.28s ease,
+    box-shadow 0.38s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+/* View Transitions API Circular Reveal for Theme Change */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+  animation: themeCircleReveal 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes themeCircleReveal {
+  from {
+    clip-path: circle(0px at var(--theme-x, 95%) var(--theme-y, 32px));
+  }
+  to {
+    clip-path: circle(var(--theme-r, 150vmax) at var(--theme-x, 95%) var(--theme-y, 32px));
+  }
+}
+
 @layer base {
   body {
-    @apply font-sans bg-slate-50 text-slate-900 dark:bg-[#09090b] dark:text-zinc-100;
+    @apply font-sans bg-slate-50 text-slate-900 dark:bg-[#08080c] dark:text-zinc-100 antialiased selection:bg-red-500/25 selection:text-red-500;
   }
   ::-webkit-scrollbar {
     width: 7px;
@@ -45,25 +124,28 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    @apply bg-zinc-300 dark:bg-zinc-700 rounded-full;
+    @apply bg-slate-300 dark:bg-zinc-700/80 rounded-full;
   }
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-zinc-400 dark:bg-zinc-600;
+    @apply bg-slate-400 dark:bg-zinc-600;
   }
 }
 
 @layer components {
   .card {
-    @apply bg-white dark:bg-[#131317] border border-slate-200 dark:border-zinc-800/80 rounded-2xl shadow-sm dark:shadow-card;
+    @apply bg-white/95 dark:bg-[#111117]/95 backdrop-blur-sm border border-slate-200/80 dark:border-zinc-800/80 rounded-2xl shadow-[0_2px_12px_-3px_rgba(15,23,42,0.06)] dark:shadow-[0_8px_30px_-8px_rgba(0,0,0,0.55)] transition-all duration-200;
+  }
+  .card-interactive {
+    @apply card hover:border-slate-300 dark:hover:border-zinc-700 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_-8px_rgba(15,23,42,0.1)] dark:hover:shadow-[0_14px_34px_-10px_rgba(0,0,0,0.7)];
   }
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-red-500/40;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-red-500/40 active:scale-[0.98];
   }
   .btn-primary {
-    @apply btn bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white shadow-glow;
+    @apply btn bg-gradient-to-r from-red-600 via-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white shadow-[0_6px_20px_-6px_rgba(239,68,68,0.5)];
   }
   .btn-secondary {
-    @apply btn bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-100 border border-slate-200 dark:border-zinc-700;
+    @apply btn bg-slate-100 hover:bg-slate-200/90 text-slate-800 dark:bg-zinc-800/90 dark:hover:bg-zinc-700/90 dark:text-zinc-100 border border-slate-200/90 dark:border-zinc-700/80;
   }
   .btn-ghost {
     @apply btn hover:bg-slate-100 dark:hover:bg-zinc-800/80 text-slate-600 dark:text-zinc-300;
@@ -72,13 +154,13 @@
     @apply btn bg-red-500/15 hover:bg-red-500/25 text-red-600 dark:text-red-400 border border-red-500/30;
   }
   .input {
-    @apply w-full rounded-xl bg-white dark:bg-[#1a1a20] border border-slate-300 dark:border-zinc-700/80 px-3.5 py-2 text-sm text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-red-500 focus:ring-2 focus:ring-red-500/25 transition;
+    @apply w-full rounded-xl bg-white dark:bg-[#181820] border border-slate-300/90 dark:border-zinc-700/80 px-3.5 py-2.5 text-sm text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-red-500 focus:ring-2 focus:ring-red-500/20 transition-all duration-150;
   }
   .label {
-    @apply block text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1.5;
+    @apply block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1.5;
   }
   .th {
-    @apply px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 bg-slate-50 dark:bg-[#18181d] border-b border-slate-200 dark:border-zinc-800;
+    @apply px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 bg-slate-50/90 dark:bg-[#16161c] border-b border-slate-200 dark:border-zinc-800;
   }
   .td {
     @apply px-4 py-3 text-sm text-slate-700 dark:text-zinc-200 border-b border-slate-100 dark:border-zinc-800/60;

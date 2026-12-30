@@ -30,6 +30,7 @@ import {
 } from 'recharts';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { Badge, LoadingState, Modal, PageHeader, StatCard } from '../components/ui';
 import { daysUntil, formatDate, formatINR } from '../utils/format';
@@ -38,7 +39,18 @@ const PIE_COLORS = ['#ef4444', '#f97316', '#eab308', '#10b981', '#0ea5e9', '#a85
 
 export function DashboardPage() {
   const { activeBranchId, hasPermission } = useAuth();
+  const { theme } = useTheme();
   const { toast } = useToast();
+  const isDark = theme === 'dark';
+  const chartGridColor = isDark ? '#27272a' : '#e2e8f0';
+  const chartAxisColor = isDark ? '#71717a' : '#64748b';
+  const tooltipStyle = {
+    backgroundColor: isDark ? '#111117' : '#ffffff',
+    borderColor: isDark ? '#27272a' : '#e2e8f0',
+    borderRadius: 12,
+    color: isDark ? '#f4f4f5' : '#0f172a',
+    boxShadow: '0 10px 30px -10px rgba(0,0,0,0.35)',
+  };
   const navigate = useNavigate();
   const [data, setData] = useState<any>(null);
   const [plans, setPlans] = useState<any[]>([]);
@@ -175,17 +187,17 @@ export function DashboardPage() {
             {plans.map((plan) => (
               <div
                 key={plan.id}
-                className="p-4 rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/60 flex flex-col justify-between gap-3"
+                className="p-4 rounded-xl border border-slate-200/90 dark:border-zinc-800 bg-slate-50/80 dark:bg-zinc-900/60 hover:border-red-500/35 hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between gap-3"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <p className="font-bold text-sm truncate">{plan.name}</p>
+                    <p className="font-bold text-sm truncate text-slate-900 dark:text-white">{plan.name}</p>
                     <Badge label={plan.isActive ? 'ACTIVE' : 'INACTIVE'} className="!text-[9px] shrink-0" />
                   </div>
                   <p className="text-2xl font-extrabold text-red-500 mt-1">{formatINR(plan.price)}</p>
-                  <p className="text-xs text-zinc-400 mt-0.5">{plan.durationDays} days</p>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">{plan.durationDays} days</p>
                   {plan.description && (
-                    <p className="text-[11px] text-zinc-500 mt-1 line-clamp-2">{plan.description}</p>
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-500 mt-1 line-clamp-2">{plan.description}</p>
                   )}
                 </div>
                 {hasPermission('members.write') && (
@@ -220,11 +232,11 @@ export function DashboardPage() {
                     <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#27272a" opacity={0.35} />
-                <XAxis dataKey="month" stroke="#71717a" fontSize={12} />
-                <YAxis stroke="#71717a" fontSize={12} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} />
+                <CartesianGrid strokeDasharray="3 3" stroke={chartGridColor} opacity={0.5} />
+                <XAxis dataKey="month" stroke={chartAxisColor} fontSize={12} />
+                <YAxis stroke={chartAxisColor} fontSize={12} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} />
                 <Tooltip
-                  contentStyle={{ backgroundColor: '#131317', borderColor: '#27272a', borderRadius: 12, color: '#fff' }}
+                  contentStyle={tooltipStyle}
                   formatter={(v: any) => formatINR(Number(v))}
                 />
                 <Legend />
@@ -245,7 +257,7 @@ export function DashboardPage() {
                     <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
                   ))}
                 </Pie>
-                <Tooltip contentStyle={{ backgroundColor: '#131317', borderColor: '#27272a', borderRadius: 12 }} />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
               </PieChart>
             </ResponsiveContainer>
@@ -261,10 +273,10 @@ export function DashboardPage() {
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={attendanceChart}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#27272a" opacity={0.35} />
-                <XAxis dataKey="date" stroke="#71717a" fontSize={10} />
-                <YAxis stroke="#71717a" fontSize={12} />
-                <Tooltip contentStyle={{ backgroundColor: '#131317', borderColor: '#27272a', borderRadius: 12 }} />
+                <CartesianGrid strokeDasharray="3 3" stroke={chartGridColor} opacity={0.5} />
+                <XAxis dataKey="date" stroke={chartAxisColor} fontSize={10} />
+                <YAxis stroke={chartAxisColor} fontSize={12} />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Legend />
                 <Bar dataKey="qr" name="QR Check-in" stackId="a" fill="#ef4444" radius={[0, 0, 0, 0]} />
                 <Bar dataKey="manual" name="Manual" stackId="a" fill="#52525b" radius={[4, 4, 0, 0]} />
@@ -279,10 +291,10 @@ export function DashboardPage() {
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={growthChart}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#27272a" opacity={0.35} />
-                <XAxis dataKey="month" stroke="#71717a" fontSize={12} />
-                <YAxis stroke="#71717a" fontSize={12} />
-                <Tooltip contentStyle={{ backgroundColor: '#131317', borderColor: '#27272a', borderRadius: 12 }} />
+                <CartesianGrid strokeDasharray="3 3" stroke={chartGridColor} opacity={0.5} />
+                <XAxis dataKey="month" stroke={chartAxisColor} fontSize={12} />
+                <YAxis stroke={chartAxisColor} fontSize={12} />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Legend />
                 <Bar dataKey="totalMembers" name="Total Members" fill="#dc2626" radius={[6, 6, 0, 0]} />
                 <Bar dataKey="newMembers" name="New Signups" fill="#10b981" radius={[6, 6, 0, 0]} />
@@ -303,10 +315,10 @@ export function DashboardPage() {
           </div>
           <div className="divide-y divide-slate-100 dark:divide-zinc-800/60">
             {recentTransactions.map((tx: any) => (
-              <div key={tx.id} className="px-5 py-3 flex items-center justify-between gap-3">
+              <div key={tx.id} className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-zinc-900/50 transition-colors">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium truncate">{tx.member?.fullName}</p>
-                  <p className="text-[11px] text-zinc-500">
+                  <p className="text-sm font-medium truncate text-slate-900 dark:text-white">{tx.member?.fullName}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-500">
                     {tx.paymentMethod} • {formatDate(tx.paidAt)}
                   </p>
                 </div>
@@ -331,14 +343,14 @@ export function DashboardPage() {
               <p className="p-5 text-xs text-zinc-500 text-center">No memberships expiring in the next 14 days.</p>
             ) : (
               upcomingExpirations.map((ms: any) => (
-                <div key={ms.id} className="px-5 py-3 flex items-center justify-between gap-3">
+                <div key={ms.id} className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-zinc-900/50 transition-colors">
                   <div className="min-w-0">
-                    <p className="text-sm font-medium truncate">{ms.member?.fullName}</p>
-                    <p className="text-[11px] text-zinc-500">{ms.plan?.name}</p>
+                    <p className="text-sm font-medium truncate text-slate-900 dark:text-white">{ms.member?.fullName}</p>
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-500">{ms.plan?.name}</p>
                   </div>
                   <div className="text-right shrink-0">
                     <p className="text-xs font-bold text-amber-500">{daysUntil(ms.endDate)} days left</p>
-                    <p className="text-[11px] text-zinc-500">{formatDate(ms.endDate)}</p>
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-500">{formatDate(ms.endDate)}</p>
                   </div>
                 </div>
               ))
