@@ -497,7 +497,18 @@ router.post(
   asyncHandler(async (req, res) => {
     const title = String(req.body.title || req.file?.originalname || 'Document');
     const docType = String(req.body.docType || 'ID_PROOF');
-    const fileUrl = req.file ? `/uploads/${req.file.filename}` : String(req.body.fileUrl || '#');
+    let fileUrl = '';
+    if (req.file) {
+      fileUrl = `/uploads/${req.file.filename}`;
+    } else if (req.body.fileUrl) {
+      const rawUrl = String(req.body.fileUrl).trim();
+      if (!/^https?:\/\//i.test(rawUrl)) {
+        throw new AppError('Invalid document URL. Only http(s) URLs or uploaded files are allowed.', 400);
+      }
+      fileUrl = rawUrl;
+    } else {
+      throw new AppError('Please upload a document file or provide a valid URL.', 400);
+    }
     const fileName = req.file?.originalname || title;
     const doc = await prisma.memberDocument.create({
       data: { memberId: req.params.id, title, docType, fileUrl, fileName },

@@ -236,6 +236,8 @@ router.get(
 
 router.post(
   '/biometric-webhook',
+  authenticate,
+  requirePermission('attendance.write'),
   asyncHandler(async (req, res) => {
     const { deviceCode, biometricId } = req.body;
     if (!biometricId) throw new AppError('biometricId is required.', 400);

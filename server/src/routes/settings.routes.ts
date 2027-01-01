@@ -90,14 +90,17 @@ router.put(
   requirePermission('settings.write'),
   validate(z.object({ settings: z.array(z.object({ key: z.string(), value: z.string() })) })),
   asyncHandler(async (req, res) => {
-    for (const s of req.body.settings) {
+    const filtered = (req.body.settings as Array<{ key: string; value: string }>).filter(
+      (s) => s.key !== 'DESK_QR_TOKEN'
+    );
+    for (const s of filtered) {
       await prisma.systemSetting.upsert({
         where: { key: s.key },
         update: { value: s.value },
         create: { key: s.key, value: s.value },
       });
     }
-    await logAudit(req, 'UPDATE', 'SystemSetting', null, `Updated ${req.body.settings.length} system settings`);
+    await logAudit(req, 'UPDATE', 'SystemSetting', null, `Updated ${filtered.length} system settings`);
     res.json({ message: 'Settings saved successfully.' });
   })
 );

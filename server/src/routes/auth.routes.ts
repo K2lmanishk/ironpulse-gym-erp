@@ -100,6 +100,9 @@ router.post(
   '/register',
   validate(publicRegisterSchema),
   asyncHandler(async (req, res) => {
+    if (process.env.ALLOW_PUBLIC_REGISTER !== 'true') {
+      throw new AppError('Public self-registration is disabled. Please contact the gym front desk.', 403);
+    }
     const data = req.body;
     const email = data.email.toLowerCase();
 
@@ -273,9 +276,10 @@ router.post(
   })
 );
 
-// Public options for registration page
+// Options for authenticated staff/members
 router.get(
   '/register-options',
+  authenticate,
   asyncHandler(async (_req, res) => {
     const plans = await prisma.membershipPlan.findMany({ where: { isActive: true }, orderBy: { price: 'asc' } });
     res.json({ branches: [], plans });

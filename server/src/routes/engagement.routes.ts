@@ -134,8 +134,19 @@ router.post(
   authenticate,
   validate(z.object({ memberId: z.string().optional(), memberName: z.string().optional(), type: z.enum(['FEEDBACK', 'COMPLAINT', 'SUGGESTION']).default('FEEDBACK'), category: z.string().default('FACILITY'), rating: z.coerce.number().int().min(1).max(5).optional(), subject: z.string().min(2), message: z.string().min(4) })),
   asyncHandler(async (req, res) => {
+    const isMember = req.user?.role === 'MEMBER';
+    const memberId = isMember ? req.user?.memberId || null : req.body.memberId || req.user?.memberId || null;
+    const memberName = isMember ? req.user?.fullName || 'Member' : req.body.memberName || req.user?.fullName || 'Anonymous';
     const fb = await prisma.feedback.create({
-      data: { ...req.body, memberId: req.body.memberId || req.user?.memberId || null, memberName: req.body.memberName || req.user?.fullName || 'Anonymous' },
+      data: {
+        type: req.body.type,
+        category: req.body.category,
+        rating: req.body.rating,
+        subject: req.body.subject,
+        message: req.body.message,
+        memberId,
+        memberName,
+      },
     });
     res.status(201).json(fb);
   })
