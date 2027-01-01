@@ -8,45 +8,54 @@ import { addDays, endOfDay, endOfMonth, startOfDay, startOfMonth } from '../util
 
 const router = Router();
 
+let summaryCache: { data: unknown; expiresAt: number } | null = null;
+const SUMMARY_TTL_MS = 30_000;
+
+export function invalidateDashboardCache() {
+  summaryCache = null;
+}
+
 router.get(
   '/summary',
   authenticate,
   requirePermission('dashboard.read'),
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
+    const forceRefresh = req.query.refresh === 'true';
+    if (!forceRefresh && summaryCache && Date.now() < summaryCache.expiresAt) {
+      res.json(summaryCache.data);
+      return;
+    }
+
     const now = new Date();
     const todayStart = startOfDay(now);
     const todayEnd = endOfDay(now);
     const monthStart = startOfMonth(now);
     const monthEnd = endOfMonth(now);
     const next14 = addDays(now, 14);
+    const sixMonthsAgoStart = startOfMonth(new Date(now.getFullYear(), now.getMonth() - 5, 1));
+    const fourteenDaysAgoStart = startOfDay(addDays(now, -13));
 
     const [
-      totalMembers,
-      activeMembers,
-      inactiveMembers,
-      expiredMembers,
-      frozenMembers,
+      statusCounts,
       newRegistrations,
       todayAttendance,
       currentlyInside,
       monthlyPaymentsAgg,
-      monthlySalesAgg,
       pendingMembershipsAgg,
-      monthlyExpensesAgg,
       monthlyRenewals,
       recentTransactions,
       upcomingExpirations,
-      trainers,
-      lowStockProducts,
-      dueMaintenanceCount,
-      pendingLeavesCount,
-      openFeedbackCount,
+      planDistributionRaw,
+      plans,
+      sixMonthPayments,
+      allMembersJoinDates,
+      fourteenDayAttendance,
     ] = await Promise.all([
-      prisma.member.count({ where: { deletedAt: null } }),
-      prisma.member.count({ where: { deletedAt: null, status: 'ACTIVE' } }),
-      prisma.member.count({ where: { deletedAt: null, status: 'INACTIVE' } }),
-      prisma.member.count({ where: { deletedAt: null, status: 'EXPIRED' } }),
-      prisma.member.count({ where: { deletedAt: null, status: 'FROZEN' } }),
+      prisma.member.groupBy({
+        by: ['status'],
+        where: { deletedAt: null },
+        _count: { id: true },
+      }),
       prisma.member.count({ where: { deletedAt: null, createdAt: { gte: monthStart, lte: monthEnd } } }),
       prisma.attendance.count({ where: { checkInTime: { gte: todayStart, lte: todayEnd }, status: 'ALLOWED' } }),
       prisma.attendance.count({ where: { checkInTime: { gte: todayStart, lte: todayEnd }, checkOutTime: null, status: 'ALLOWED' } }),
@@ -54,17 +63,9 @@ router.get(
         _sum: { amount: true },
         where: { paidAt: { gte: monthStart, lte: monthEnd }, status: { in: ['COMPLETED', 'PARTIAL'] } },
       }),
-      prisma.sale.aggregate({
-        _sum: { totalAmount: true },
-        where: { saleDate: { gte: monthStart, lte: monthEnd } },
-      }),
       prisma.membership.aggregate({
         _sum: { balanceDue: true },
         where: { balanceDue: { gt: 0 }, status: { in: ['ACTIVE', 'FROZEN'] } },
-      }),
-      prisma.expense.aggregate({
-        _sum: { amount: true },
-        where: { expenseDate: { gte: monthStart, lte: monthEnd } },
       }),
       prisma.membershipHistory.count({
         where: { action: 'RENEWED', createdAt: { gte: monthStart, lte: monthEnd } },
@@ -87,92 +88,93 @@ router.get(
           plan: { select: { name: true } },
         },
       }),
-      prisma.trainer.findMany({
-        where: { deletedAt: null, isActive: true },
-        include: {
-          assignments: { where: { isActive: true } },
-          ptSessions: { where: { scheduledAt: { gte: monthStart, lte: monthEnd } } },
-        },
+      prisma.membership.groupBy({
+        by: ['planId'],
+        where: { status: 'ACTIVE' },
+        _count: { id: true },
       }),
-      prisma.product.findMany({
-        where: { deletedAt: null, isActive: true },
-        select: { id: true, name: true, stockQty: true, lowStockLevel: true },
+      prisma.membershipPlan.findMany({ select: { id: true, name: true } }),
+      prisma.payment.findMany({
+        where: { paidAt: { gte: sixMonthsAgoStart, lte: monthEnd }, status: { in: ['COMPLETED', 'PARTIAL'] } },
+        select: { paidAt: true, amount: true },
       }),
-      prisma.equipment.count({
-        where: { deletedAt: null, condition: { in: ['NEEDS_SERVICE', 'UNDER_REPAIR'] } },
+      prisma.member.findMany({
+        where: { deletedAt: null },
+        select: { joinDate: true },
       }),
-      prisma.leaveRequest.count({ where: { status: 'PENDING' } }),
-      prisma.feedback.count({ where: { status: { in: ['OPEN', 'IN_REVIEW'] } } }),
+      prisma.attendance.findMany({
+        where: { checkInTime: { gte: fourteenDaysAgoStart, lte: todayEnd }, status: 'ALLOWED' },
+        select: { checkInTime: true, method: true },
+      }),
     ]);
 
-    const monthlyRevenue = Number(((monthlyPaymentsAgg._sum.amount || 0) + (monthlySalesAgg._sum.totalAmount || 0)).toFixed(2));
-    const monthlyExpenses = Number((monthlyExpensesAgg._sum.amount || 0).toFixed(2));
-    const netProfit = Number((monthlyRevenue - monthlyExpenses).toFixed(2));
-    const pendingPayments = Number((pendingMembershipsAgg._sum.balanceDue || 0).toFixed(2));
-    const lowStockCount = lowStockProducts.filter((p) => p.stockQty <= p.lowStockLevel).length;
+    const statusMap = new Map(statusCounts.map((s) => [s.status, s._count.id]));
+    const activeMembers = statusMap.get('ACTIVE') || 0;
+    const inactiveMembers = statusMap.get('INACTIVE') || 0;
+    const expiredMembers = statusMap.get('EXPIRED') || 0;
+    const frozenMembers = statusMap.get('FROZEN') || 0;
+    const totalMembers = statusCounts.reduce((acc, s) => acc + s._count.id, 0);
 
+    const monthlyRevenue = Number((monthlyPaymentsAgg._sum.amount || 0).toFixed(2));
+    const pendingPayments = Number((pendingMembershipsAgg._sum.balanceDue || 0).toFixed(2));
+
+    // Aggregate 6-month revenue & growth in memory (zero extra DB round trips)
     const revenueChart = [];
     const growthChart = [];
     for (let i = 5; i >= 0; i--) {
       const mRef = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const ms = startOfMonth(mRef);
-      const me = endOfMonth(mRef);
+      const ms = startOfMonth(mRef).getTime();
+      const me = endOfMonth(mRef).getTime();
       const label = mRef.toLocaleString('en-IN', { month: 'short' });
 
-      const [paySum, saleSum, expSum, newCount, cumulativeCount] = await Promise.all([
-        prisma.payment.aggregate({ _sum: { amount: true }, where: { paidAt: { gte: ms, lte: me }, status: { in: ['COMPLETED', 'PARTIAL'] } } }),
-        prisma.sale.aggregate({ _sum: { totalAmount: true }, where: { saleDate: { gte: ms, lte: me } } }),
-        prisma.expense.aggregate({ _sum: { amount: true }, where: { expenseDate: { gte: ms, lte: me } } }),
-        prisma.member.count({ where: { deletedAt: null, joinDate: { gte: ms, lte: me } } }),
-        prisma.member.count({ where: { deletedAt: null, joinDate: { lte: me } } }),
-      ]);
+      let rev = 0;
+      for (const p of sixMonthPayments) {
+        const t = p.paidAt.getTime();
+        if (t >= ms && t <= me) rev += p.amount;
+      }
 
-      const rev = Math.round((paySum._sum.amount || 0) + (saleSum._sum.totalAmount || 0));
-      const exp = Math.round(expSum._sum.amount || 0);
-      revenueChart.push({ month: label, revenue: rev, expenses: exp, profit: rev - exp });
-      growthChart.push({ month: label, newMembers: newCount, totalMembers: cumulativeCount });
+      let newMembers = 0;
+      let cumulativeMembers = 0;
+      for (const m of allMembersJoinDates) {
+        const t = m.joinDate.getTime();
+        if (t <= me) cumulativeMembers++;
+        if (t >= ms && t <= me) newMembers++;
+      }
+
+      revenueChart.push({ month: label, revenue: Math.round(rev) });
+      growthChart.push({ month: label, newMembers, totalMembers: cumulativeMembers });
     }
 
+    // Aggregate 14-day attendance in memory
     const attendanceChart = [];
     for (let i = 13; i >= 0; i--) {
       const d = addDays(now, -i);
-      const ds = startOfDay(d);
-      const de = endOfDay(d);
-      const [total, qrCount] = await Promise.all([
-        prisma.attendance.count({ where: { checkInTime: { gte: ds, lte: de }, status: 'ALLOWED' } }),
-        prisma.attendance.count({ where: { checkInTime: { gte: ds, lte: de }, status: 'ALLOWED', method: 'QR' } }),
-      ]);
+      const ds = startOfDay(d).getTime();
+      const de = endOfDay(d).getTime();
+      let checkIns = 0;
+      let qr = 0;
+      for (const a of fourteenDayAttendance) {
+        const t = a.checkInTime.getTime();
+        if (t >= ds && t <= de) {
+          checkIns++;
+          if (a.method === 'QR') qr++;
+        }
+      }
       attendanceChart.push({
         date: d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
-        checkIns: total,
-        qr: qrCount,
-        manual: total - qrCount,
+        checkIns,
+        qr,
+        manual: checkIns - qr,
       });
     }
 
-    const planDistributionRaw = await prisma.membership.groupBy({
-      by: ['planId'],
-      where: { status: 'ACTIVE' },
-      _count: { id: true },
-    });
-    const plansMap = new Map((await prisma.membershipPlan.findMany()).map((p) => [p.id, p.name]));
+    const plansMap = new Map(plans.map((p) => [p.id, p.name]));
     const planDistribution = planDistributionRaw.map((pd) => ({
       name: plansMap.get(pd.planId) || 'Other',
       value: pd._count.id,
     }));
 
-    const trainerPerformance = trainers.map((t) => ({
-      id: t.id,
-      name: t.fullName,
-      specialization: t.specialization,
-      assignedMembers: t.assignments.length,
-      sessionsThisMonth: t.ptSessions.length,
-      completedSessions: t.ptSessions.filter((s) => s.status === 'COMPLETED').length,
-      revenueGenerated: t.ptSessions.filter((s) => s.status === 'COMPLETED').reduce((sum, s) => sum + s.fee, 0),
-      rating: t.rating,
-    })).sort((a, b) => b.assignedMembers - a.assignedMembers);
-
-    res.json({
+    const payload = {
       kpis: {
         totalMembers,
         activeMembers,
@@ -184,22 +186,18 @@ router.get(
         currentlyInside,
         monthlyRevenue,
         pendingPayments,
-        monthlyExpenses,
-        netProfit,
         monthlyRenewals,
-        lowStockCount,
-        dueMaintenanceCount,
-        pendingLeavesCount,
-        openFeedbackCount,
       },
       revenueChart,
       growthChart,
       attendanceChart,
       planDistribution,
-      trainerPerformance,
       recentTransactions,
       upcomingExpirations,
-    });
+    };
+
+    summaryCache = { data: payload, expiresAt: Date.now() + SUMMARY_TTL_MS };
+    res.json(payload);
   })
 );
 
@@ -240,6 +238,7 @@ router.post(
         isActive: req.body.isActive ?? true,
       },
     });
+    invalidateDashboardCache();
     res.status(201).json(plan);
   })
 );
@@ -262,6 +261,7 @@ router.put(
         ...(req.body.isActive !== undefined ? { isActive: req.body.isActive } : {}),
       },
     });
+    invalidateDashboardCache();
     res.json(updated);
   })
 );
